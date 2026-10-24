@@ -11,11 +11,19 @@ use App\Models\Requerimiento;
 use App\Models\Rol;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class RequerimientoModuleTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Storage::fake('public');
+    }
 
     private function contexto(): array
     {
@@ -85,10 +93,22 @@ class RequerimientoModuleTest extends TestCase
             ->assertRedirect(route('requerimientos.show', $requerimiento));
 
         $requerimiento->refresh();
+        $firma = $requerimiento->firmas->first();
+
         $this->assertSame('firmado', $requerimiento->estado);
-        $this->assertNotNull($requerimiento->firmas->first()?->hash);
-        $this->assertSame(64, strlen($requerimiento->firmas->first()->hash));
-        $this->assertNotNull($requerimiento->firmas->first()->fec_firma);
+        $this->assertNotNull($firma?->hash);
+        $this->assertSame(64, strlen($firma->hash));
+        $this->assertNotNull($firma->fec_firma);
+        $this->assertSame('requerimientos/requerimiento_'.$requerimiento->id.'.pdf', $requerimiento->ruta_documento);
+        Storage::disk('public')->assertExists($requerimiento->ruta_documento);
+        $this->assertSame(
+            hash_file('sha256', Storage::disk('public')->path($requerimiento->ruta_documento)),
+            $firma->hash_archivo
+        );
+
+        $this->actingAs($user)->get(route('requerimientos.pdf', $requerimiento))
+            ->assertOk()
+            ->assertDownload('requerimiento_'.$requerimiento->id.'.pdf');
 
         $this->actingAs($user)->get(route('requerimientos.edit', $requerimiento))->assertForbidden();
         $this->actingAs($user)->put(route('requerimientos.update', $requerimiento), $payload)->assertForbidden();
@@ -97,7 +117,53 @@ class RequerimientoModuleTest extends TestCase
 
         $this->actingAs($user)->get(route('requerimientos.show', $requerimiento))
             ->assertOk()
-            ->assertSee($requerimiento->firmas->first()->hash);
+            ->assertSee($firma->hash)
+            ->assertSee('Descargar PDF');
+
+        auth()->logout();
+
+        $this->get(route('requerimientos.verificar', ['hash' => $firma->hash]))
+            ->assertOk()
+            ->assertSee('Documento Oficial Verificado')
+            ->assertSee($requerimiento->titulo)
+            ->assertSee($firma->hash)
+            ->assertSee($firma->hash_archivo);
+
+        $this->get(route('requerimientos.verificar', ['hash' => str_repeat('0', 64)]))
+            ->assertOk()
+            ->assertSee('Documento no auténtico o no registrado')
+            ->assertSee(str_repeat('0', 64));
+    }
+
+    public function test_pdf_download_is_not_available_for_pending_or_missing_documents(): void
+    {
+        [$user, $departamento, $modalidad, $empleado] = $this->contexto();
+
+        $requerimiento = Requerimiento::create([
+            'titulo' => 'Pendiente de firma',
+            'fecha_limite' => null,
+            'fk_empleado' => $empleado->id,
+            'detalles' => ['habilidades_tecnicas' => [], 'habilidades_blandas' => []],
+            'estado' => 'pendiente',
+            'cantidad_vacantes' => 1,
+            'fk_departamento' => $departamento->id,
+            'fk_modalidad' => $modalidad->id,
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('requerimientos.pdf', $requerimiento))
+            ->assertNotFound();
+
+        $requerimiento->update(['estado' => 'firmado']);
+
+        $this->actingAs($user)
+            ->get(route('requerimientos.pdf', $requerimiento))
+            ->assertNotFound();
+
+        auth()->logout();
+
+        $this->get(route('requerimientos.pdf', $requerimiento))
+            ->assertRedirect(route('login'));
     }
 
     public function test_pending_requirement_can_be_deleted(): void

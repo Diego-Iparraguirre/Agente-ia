@@ -111,3 +111,38 @@ Gestionar el ciclo de vida de los requerimientos de personal: creación asistida
    - Validar si existe registro en `firma_requerimiento` asociado a ese ID.
    - Si existe, abortar inmediatamente con código HTTP `403 Forbidden` impidiendo cualquier cambio o borrado.
 2. Formatos de fecha controlados y consistentes con la zona horaria del servidor.
+
+## 6. Generación de PDF Institucional, Integridad y Verificación
+
+### A. Flujo de Aprobación, Criptografía y Emisión
+1. Al ejecutar `POST /requerimientos/{requerimiento}/aprobar`:
+   - Validar que el requerimiento se encuentre estrictamente en estado `pendiente` (retornar 403 si ya está firmado o procesado).
+   - Generar el hash criptográfico SHA-256 de los datos inmutables del requerimiento concatenados con fecha/hora, ID de usuario responsable e IP de origen.
+   - Insertar el registro correspondiente en la tabla `firma_requerimiento`.
+   - Actualizar el estado del requerimiento a `'firmado'`.
+   - Renderizar la vista Blade institucional `requerimientos.pdf` con el código QR y sello estampados.
+   - Almacenar el archivo binario en `storage/app/public/requerimientos/requerimiento_{id}.pdf`.
+   - Calcular el hash binario del archivo generado (`hash_file('sha256', ...)`) y guardarlo en la columna `hash_archivo` de `firma_requerimiento` para auditoría física.
+   - Actualizar la columna `ruta_documento` de la tabla `requerimiento` con la ruta relativa del archivo generado.
+
+### B. Matriz de Rutas de Verificación y Documentos
+| Método | Ruta | Nombre de Ruta | Acceso | Propósito |
+| :--- | :--- | :--- | :--- | :--- |
+| **GET** | `/requerimientos/{requerimiento}/descargar-pdf` | `requerimientos.pdf` | Autenticado | Descarga directa del archivo PDF oficial generado. |
+| **GET** | `/verificar/{hash}` | `requerimientos.verificar` | Público | Consulta pública que valida la autenticidad e inmutabilidad de los datos comparando contra la base de datos oficial. |
+
+### C. Especificaciones del Documento PDF (`requerimientos/pdf.blade.php`)
+- Formato A4 institucional vertical estructurado para renderizado con `barryvdh/laravel-dompdf`.
+- Inyección de metadatos del documento (título, autor y hash SHA-256 en las etiquetas `<meta>` del PDF).
+- Encabezado corporativo: logotipo/identificador, folio único y fecha de emisión.
+- Ficha estructurada: título del puesto, número de vacantes, departamento, modalidad y fecha de cierre.
+- Perfil de competencias: habilidades técnicas y habilidades blandas presentadas como etiquetas o tablas legibles.
+- Bloque de Certificación Digital en el pie:
+  - Datos de auditoría: nombres, apellidos, correo y rol del firmante, marca temporal exacta (YYYY-MM-DD HH:mm:ss) y dirección IP.
+  - Bloque visual con el hash SHA-256 de integridad en tipografía monoespaciada legible.
+  - Código QR generado dinámicamente apuntando a la URL pública: `{{ route('requerimientos.verificar', ['hash' => $firma->codigo_hash]) }}`.
+
+### D. Vista Pública de Verificación (`requerimientos/verificar.blade.php`)
+- Vista minimalista responsive accesible sin autenticación.
+- Si el hash existe: muestra estado "Documento Oficial Verificado", fecha y hora de emisión, firmante y el detalle exacto de los datos aprobados para evidenciar cualquier adulteración en documentos externos.
+- Si el hash no coincide: muestra alerta roja de "Documento no auténtico o no registrado".

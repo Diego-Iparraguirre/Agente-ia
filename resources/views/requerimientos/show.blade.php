@@ -13,6 +13,10 @@
         <x-button variant="secondary" size="sm" :href="route('requerimientos.index')">Volver</x-button>
 
         @if ($requerimiento->estaFirmado())
+            <x-button variant="secondary" size="sm" :href="route('requerimientos.pdf', $requerimiento)">
+                Descargar PDF
+            </x-button>
+
             <x-badge variant="success">Aprobado</x-badge>
         @else
             <x-button variant="secondary" size="sm" :href="route('requerimientos.edit', $requerimiento)">

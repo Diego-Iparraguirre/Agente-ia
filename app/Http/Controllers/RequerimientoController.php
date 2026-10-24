@@ -9,10 +9,14 @@ use App\Models\Empleado;
 use App\Models\FirmaRequerimiento;
 use App\Models\Modalidad;
 use App\Models\Requerimiento;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+use Throwable;
 
 class RequerimientoController extends Controller
 {
@@ -71,6 +75,46 @@ class RequerimientoController extends Controller
     }
 
     /**
+     * Download the signed PDF document.
+     */
+    public function descargarPdf(Requerimiento $requerimiento): StreamedResponse
+    {
+        $ruta = $requerimiento->ruta_documento;
+
+        if (! $requerimiento->estaFirmado() || ! $ruta || ! Storage::disk('public')->exists($ruta)) {
+            abort(404, 'El documento PDF no está disponible.');
+        }
+
+        return Storage::disk('public')->download(
+            $ruta,
+            'requerimiento_'.$requerimiento->getKey().'.pdf',
+            ['Content-Type' => 'application/pdf']
+        );
+    }
+
+    /**
+     * Public verification page for a signed requirement.
+     */
+    public function verificar(string $hash): View
+    {
+        $firma = FirmaRequerimiento::query()
+            ->with([
+                'requerimiento.empleado.persona',
+                'requerimiento.empleado.rol',
+                'requerimiento.departamento',
+                'requerimiento.modalidad',
+                'user',
+            ])
+            ->where('hash', $hash)
+            ->first();
+
+        return view('requerimientos.verificar', [
+            'firma' => $firma,
+            'hashConsultado' => $hash,
+        ]);
+    }
+
+    /**
      * Show the form for editing the specified requirement.
      */
     public function edit(Requerimiento $requerimiento): View
@@ -120,6 +164,7 @@ class RequerimientoController extends Controller
 
         DB::transaction(function () use ($request, $requerimiento): void {
             $bloqueado = Requerimiento::query()
+                ->with(['empleado.persona', 'empleado.rol', 'departamento', 'modalidad'])
                 ->lockForUpdate()
                 ->findOrFail($requerimiento->getKey());
 
@@ -153,11 +198,56 @@ class RequerimientoController extends Controller
             $firma->save();
 
             $bloqueado->update(['estado' => 'firmado']);
+
+            $firma->setRelation('requerimiento', $bloqueado);
+            $firma->load('user');
+
+            $this->generarPdfFirmado($bloqueado, $firma);
         });
 
         return redirect()
             ->route('requerimientos.show', $requerimiento)
-            ->with('success', 'Requerimiento aprobado y firmado digitalmente.');
+            ->with('success', 'Requerimiento aprobado y firmado digitalmente. El PDF institucional ya está disponible.');
+    }
+
+    /**
+     * Render, store and hash the institutional PDF for a signed requirement.
+     */
+    private function generarPdfFirmado(Requerimiento $requerimiento, FirmaRequerimiento $firma): void
+    {
+        $ruta = 'requerimientos/requerimiento_'.$requerimiento->getKey().'.pdf';
+        $codigo = 'REQ-'.str_pad((string) $requerimiento->getKey(), 5, '0', STR_PAD_LEFT);
+
+        try {
+            $pdf = Pdf::loadView('requerimientos.pdf', [
+                'requerimiento' => $requerimiento,
+                'firma' => $firma,
+                'codigo' => $codigo,
+            ])->setPaper('a4', 'portrait');
+
+            $pdf->setOption('isRemoteEnabled', true);
+            $pdf->setOption('isFontSubsettingEnabled', true);
+
+            $contenido = $pdf->output();
+
+            if (! Storage::disk('public')->put($ruta, $contenido)) {
+                throw new \RuntimeException('No se pudo guardar el PDF del requerimiento.');
+            }
+
+            $rutaAbsoluta = Storage::disk('public')->path($ruta);
+            $hashArchivo = hash_file('sha256', $rutaAbsoluta);
+
+            if ($hashArchivo === false) {
+                throw new \RuntimeException('No se pudo calcular el hash del archivo PDF.');
+            }
+
+            $firma->forceFill(['hash_archivo' => $hashArchivo])->save();
+            $requerimiento->forceFill(['ruta_documento' => $ruta])->save();
+        } catch (Throwable $excepcion) {
+            Storage::disk('public')->delete($ruta);
+
+            throw $excepcion;
+        }
     }
 
     /**

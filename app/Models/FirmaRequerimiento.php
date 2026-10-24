@@ -15,6 +15,7 @@ class FirmaRequerimiento extends Model
         'fk_requerimiento',
         'fk_user',
         'hash',
+        'hash_archivo',
         'ip_origen',
     ];
 
@@ -24,6 +25,14 @@ class FirmaRequerimiento extends Model
     protected function fecFirma(): Attribute
     {
         return Attribute::get(fn (): ?Carbon => $this->created_at);
+    }
+
+    /**
+     * Public verification code used by the QR and the verification route.
+     */
+    protected function codigoHash(): Attribute
+    {
+        return Attribute::get(fn (): ?string => $this->hash);
     }
 
     public function requerimiento(): BelongsTo

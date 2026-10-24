@@ -26,3 +26,6 @@ Route::delete('/requerimientos/{requerimiento}', [RequerimientoController::class
 
 Route::post('/requerimientos/{requerimiento}/aprobar', [RequerimientoController::class, 'aprobar'])
     ->name('requerimientos.aprobar');
+
+Route::get('/requerimientos/{requerimiento}/descargar-pdf', [RequerimientoController::class, 'descargarPdf'])
+    ->name('requerimientos.pdf');
