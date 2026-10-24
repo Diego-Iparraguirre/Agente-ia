@@ -6,6 +6,48 @@ Sistema de gestión de requerimientos de personal con firmas electrónicas (SHA-
 - **Framework:** Laravel 13 (PHP 8.3+)
 - **Base de Datos:** MySQL (`aplicacion`, 127.0.0.1:3306)
 - **Frontend:** Blade, Tailwind CSS, Alpine.js (Laravel Breeze)
+- **Documentos y QR:** dompdf (`barryvdh/laravel-dompdf`) y `simplesoftwareio/simple-qrcode` con salida SVG en base64.
+
+## Protocolo Obligatorio de Lectura Previa
+
+Antes de escribir o modificar código de cualquier módulo, es obligatorio revisar y respetar:
+
+1. `docs/UI_GUIDELINES.md`: pautas de diseño, paleta de colores, componentes Blade (`x-button`, `x-confirm-modal`, `x-notification`) y reglas de interacción.
+2. `docs/[modulo]/[MODULO]_SPEC.md`: especificaciones funcionales, reglas de negocio, esquema de base de datos y flujos específicos del módulo. Para Requerimientos: `docs/requerimiento/REQUERIMIENTOS_SPEC.md`.
+
+Si la especificación de un módulo no existe o está desactualizada, debe crearse o actualizarse antes de implementar. No se permite introducir estilos, componentes o flujos que contradigan estas guías.
+
+## Estructura Modular por Carpetas
+
+Cada módulo debe mantener sus artefactos en carpetas dedicadas para conservar el desacoplamiento y permitir la escalabilidad del sistema:
+
+- **Documentación:** `docs/[modulo]/`
+- **Form Requests:** `app/Http/Requests/[Modulo]/`
+- **Controladores:** `app/Http/Controllers/[Modulo]/` o un controlador con el nombre explícito del módulo.
+- **Modelos:** `app/Models/`
+- **Vistas:** `resources/views/[modulo]/`
+- **Componentes Blade específicos o parciales:** `resources/views/[modulo]/partials/`
+- **Tests:** `tests/Feature/[Modulo]/` y `tests/Unit/[Modulo]/`
+- **Rutas:** `routes/[modulo].php`, importadas desde `routes/web.php`
+
+Todo módulo nuevo debe seguir exactamente este estándar. No se deben crear carpetas o archivos ad hoc fuera de esta convención.
+
+El módulo de Requerimientos ya usa este esquema de forma parcial: requests en `app/Http/Requests/Requerimiento/`, controlador `RequerimientoController`, vistas en `resources/views/requerimientos/` con `partials/` y rutas en `routes/requerimientos.php`. Como deuda técnica, su test principal está en `tests/Feature/RequerimientoModuleTest.php` y debe migrarse a `tests/Feature/Requerimiento/`; los nuevos tests del módulo deben crearse ya en la carpeta correspondiente.
+
+## Estado Actual del Sistema
+
+### Módulos y capacidades implementadas
+
+- **Autenticación y control de acceso base:** Laravel Breeze con login, registro, recuperación de contraseña, verificación de correo y perfil de usuario.
+- **Requerimientos de Personal:** CRUD completo, estados `pendiente` y `firmado` en el flujo operativo (el esquema conserva `completo`), aprobación con firma digital y bloqueo de edición, eliminación y re-firma después de firmar.
+- **Integración con n8n:** webhook con Chat Trigger para asistencia interactiva en el perfil del puesto y autocompletado de habilidades técnicas y blandas. La URL se configura en `N8N_REQUERIMIENTOS_WEBHOOK_URL` (`config/services.php`). El autocompletado depende de que el workflow devuelva la estructura JSON esperada.
+- **Generación documental:** plantilla PDF institucional A4 con dompdf, metadatos, tablas de datos y competencias, sello de certificación y código QR en SVG base64.
+- **Doble integridad criptográfica:** `firma_requerimiento.hash` contiene el SHA-256 de los datos de negocio, mientras que `firma_requerimiento.hash_archivo` contiene el SHA-256 binario del PDF almacenado.
+- **Descarga protegida:** `GET /requerimientos/{requerimiento}/descargar-pdf` entrega el PDF oficial solo si el requerimiento está firmado y el archivo existe.
+- **Verificación pública:** `GET /verificar/{hash}` permite auditoría externa sin autenticación, mostrando los datos inmutables o una alerta si el hash no existe.
+- **Suite de pruebas automatizadas:** pruebas unitarias base y de integración/feature para autenticación, perfil y flujo completo de requerimientos, incluyendo firma, PDF, descarga y verificación pública.
+- **Planes y pagos:** tablas y modelos base (`Plan`, `Suscripcion`, `Pago`) con campos para Yape; el flujo funcional de suscripción y pago aún no está implementado.
+- **Postulaciones:** tablas y modelos base (`OrigenCandidato`, `Postulacion`); la interfaz y los flujos funcionales aún no están implementados.
 
 ## Modelos y Tablas
 
@@ -23,7 +65,7 @@ Sistema de gestión de requerimientos de personal con firmas electrónicas (SHA-
 - `Postulacion` (`postulacion`): id, fk_persona, fk_requerimiento, fk_origen, enlace_perfil varchar(255) nullable, doc_solicitud varchar(255) nullable, estado enum(inicial, evaluado, descartado, selecionado), timestamps. `belongsTo` Persona, Requerimiento, OrigenCandidato.
 
 ### Firmas
-- `FirmaRequerimiento` (`firma_requerimiento`): id, fk_requerimiento, fk_user, hash varchar(64) nullable, ip_origen varchar(45) nullable, timestamps. `belongsTo` Requerimiento, User.
+- `FirmaRequerimiento` (`firma_requerimiento`): id, fk_requerimiento, fk_user, hash varchar(64) nullable, hash_archivo varchar(64) nullable, ip_origen varchar(45) nullable, timestamps. `belongsTo` Requerimiento, User. El accessor `codigo_hash` expone `hash` para el QR y la verificación pública.
 
 ### Planes y pagos
 - `Plan` (`plan`): id, nombre_plan varchar(50), precio decimal(10,2), permite_agentes boolean nullable. `hasMany` Suscripcion.
@@ -31,7 +73,20 @@ Sistema de gestión de requerimientos de personal con firmas electrónicas (SHA-
 - `Pago` (`pago`): id, fk_suscripcion, monto decimal(10,2), metodo varchar(50) default 'yape', telefono_yape varchar(20) nullable, transaccion_id varchar(100) unique nullable, estado boolean nullable, timestamps. `belongsTo` Suscripcion.
 
 ## Reglas de Desarrollo
+- Cumplir siempre el protocolo de lectura previa antes de modificar un módulo.
+- Mantener la estructura modular definida en este documento; los módulos nuevos deben crearse completos en sus carpetas.
 - Usar migraciones nativas respetando tipos de datos y llaves foráneas.
 - Poblar en orden: maestras -> users/persona -> empleado -> requerimiento -> transaccionales.
 - Declarar relaciones Eloquent explícitas (`hasOne`, `hasMany`, `belongsTo`).
+- Usar los componentes institucionales (`x-button`, `x-badge`, `x-card`, `x-table`, `x-confirm-modal`, `x-notification`) y respetar la paleta de `docs/UI_GUIDELINES.md`.
+- No usar `alert()` ni `confirm()` nativos del navegador en vistas administrativas.
+- Respetar la inmutabilidad del requerimiento después de la firma: no permitir edición, eliminación ni nueva firma.
+- Toda funcionalidad nueva debe incluir o actualizar sus pruebas en `tests/Feature/[Modulo]/` y `tests/Unit/[Modulo]/` según corresponda.
+- Mantener actualizada la documentación `docs/[modulo]/[MODULO]_SPEC.md` cuando cambien reglas de negocio, esquema de datos o flujos.
 - Código limpio y sin dependencias no solicitadas.
+
+## Validación Antes de Cerrar un Cambio
+- Ejecutar `php artisan test`.
+- Ejecutar `php artisan view:cache` cuando se modifiquen vistas Blade.
+- Ejecutar `npm run build` cuando se modifiquen estilos, componentes o vistas con Tailwind.
+- Ejecutar `composer validate` cuando se modifiquen dependencias o `composer.json`.
