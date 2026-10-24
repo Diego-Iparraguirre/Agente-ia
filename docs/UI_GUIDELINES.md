@@ -1,0 +1,181 @@
+# Guía Global de Estilos y Componentes UI/UX - Admin Panel
+
+## 1. Arquitectura de Layout del Admin Panel
+- **Contenedor Principal:** Pantalla completa sin scroll horizontal (`min-h-screen flex bg-white`).
+- **Sidebar (Panel lateral izquierdo):**
+  - Ancho fijo de 64 (`w-64 flex-shrink-0 min-h-screen bg-[#F5F0EA] border-r border-stone-200 flex flex-col justify-between p-4`).
+  - Navegación vertical con enlaces y estados:
+    - **Item Activo:** `bg-[#E8DFC8] text-stone-900 font-semibold rounded-lg px-3 py-2 flex items-center gap-3`.
+    - **Item Inactivo:** `text-stone-700 hover:bg-[#EFE9E1] hover:text-stone-900 rounded-lg px-3 py-2 flex items-center gap-3 transition-colors`.
+- **Main Content (Área de trabajo derecha):**
+  - Ocupa el espacio restante (`flex-1 min-w-0 bg-white overflow-y-auto`).
+  - Cabecera de contenido opcional (Breadcrumb / Título de módulo + Botón de acción principal superior).
+  - Área interna con padding consistente: `p-8 max-w-7xl mx-auto`.
+
+---
+
+## 2. Paleta de Colores y Tokens de Diseño
+
+### A. Superficies
+- **Fondo de Barra Lateral:** `#F5F0EA` (`bg-[#F5F0EA]`).
+- **Fondo General del Sistema:** `#FFFFFF` (`bg-white`).
+- **Superficie de Tarjetas y Tablas:** `#FFFFFF` (`bg-white` con `border border-stone-200`).
+- **Superficie Secundaria / Secciones Tenues:** `#FAF7F2` (`bg-[#FAF7F2]`).
+- **Bordes y Divisores:** `#E7E5E4` (`border-stone-200`).
+
+### B. Tipografía
+- **Texto Principal (Títulos, datos clave):** `#1C1917` (`text-stone-900` / negro neutro profundo).
+- **Texto Secundario (Descripciones, cabeceras de tabla):** `#78716C` (`text-stone-500`).
+- **Placeholders e Inactivos:** `#A8A29E` (`text-stone-400`).
+
+### C. Acciones e Interactividad (Armonizadas con base Beige)
+- **Acción Principal (Primario):** Café ámbar oscuro (`bg-amber-900 hover:bg-amber-950 text-white shadow-sm`).
+- **Acción Secundaria (Neutro):** Fondo beige claro (`bg-[#EFE9E1] hover:bg-[#E5DDCF] text-stone-900 border border-stone-300`).
+- **Acción de Éxito / Aprobación / Firma:** Verde institucional (`bg-emerald-700 hover:bg-emerald-800 text-white shadow-sm`).
+- **Acción Destructiva / Peligro:** Rojo carmesí (`bg-red-600 hover:bg-red-700 text-white shadow-sm`).
+
+### D. Badges de Estado Estandarizados
+- **Pendiente / En Proceso:** `bg-amber-100 text-amber-900 border border-amber-300`.
+- **Aprobado / Firmado / Activo:** `bg-emerald-100 text-emerald-900 border border-emerald-300`.
+- **Completado / Informativo:** `bg-blue-100 text-blue-900 border border-blue-300`.
+- **Rechazado / Inactivo / Descartado:** `bg-stone-100 text-stone-700 border border-stone-300`.
+
+---
+
+## 3. Patrones de Pantallas Administrativas
+
+### A. Vistas de Listado y Tablas de Gestión (`index`)
+- **Contenedor:** Tarjeta base `bg-white border border-stone-200 rounded-xl overflow-hidden shadow-sm`.
+- **Estructura de Tabla:**
+  - `table.w-full.text-left.border-collapse`
+  - **Cabecera (`<thead>`):** `bg-[#F9F7F4] text-stone-700 text-xs font-semibold uppercase tracking-wider border-b border-stone-200`.
+  - **Filas (`<tr>`):** `border-b border-stone-100 hover:bg-stone-50/60 transition-colors`.
+  - **Celdas (`<td>`):** `px-6 py-4 text-sm text-stone-900 align-middle`.
+  - **Columna de Acciones:** Alineada a la derecha con botones compactos o iconos agrupados, manteniendo separada visualmente la acción destacada del flujo principal si aplica.
+
+### B. Vistas de Formulario e Interacción (`create` / `edit`)
+- **Campos de Entrada (Inputs, Selects, Textareas):**
+  - Base: `w-full rounded-lg border-stone-300 text-stone-900 shadow-sm focus:border-amber-900 focus:ring-amber-900 text-sm py-2 px-3`.
+  - Labels: `block text-xs font-semibold uppercase tracking-wider text-stone-700 mb-1`.
+  - Mensajes de error: `text-xs text-red-600 mt-1`.
+- **Layout en Paneles Asistidos (ej. Formularios con Agente/Chat lateral):**
+  - Grid de 2 columnas responsivo (`grid grid-cols-1 lg:grid-cols-12 gap-8`).
+  - Columna de datos convencionales: 7 columnas.
+  - Columna de módulo interactivo / chat: 5 columnas (`bg-[#FAF7F2] border border-stone-200 rounded-xl p-4 flex flex-col`).
+
+### C. Vistas de Documento o Detalle Formal (`show`)
+- Contenedor central simulando documento impreso o ficha ejecutiva:
+  - `max-w-4xl mx-auto bg-white border border-stone-200 rounded-xl shadow-sm p-8 md:p-12 text-stone-900`.
+  - Encabezados claros, divisores horizontales con `border-stone-200`.
+  - Secciones de certificación, auditoría o hashes criptográficos en cajas dedicadas con fuente monoespaciada (`font-mono text-xs break-all`).
+
+---
+
+## 4. Componentes Blade Reutilizables Requeridos (`resources/views/components/`)
+
+1. **`x-admin-layout`**: Envoltorio principal con el sidebar beige fijo y el área de contenido con fondo blanco.
+2. **`x-card`**: Contenedor estándar blanco con borde suave (`bg-white border border-stone-200 rounded-xl p-6 shadow-sm`).
+3. **`x-button`**: Botón parametrizable mediante `variant` (`primary`, `secondary`, `success`, `danger`).
+4. **`x-badge`**: Etiqueta para estados con variantes semánticas (`pending`, `success`, `info`, `danger`).
+5. **`x-table`**: Estructura base para tablas con las clases de cabecera y fila ya integradas.
+6. **`x-confirm-modal`**: Modal de confirmación con formulario integrado para acciones `POST`, `PUT`, `PATCH`, `DELETE` o `GET`.
+7. **`x-notification`**: Notificaciones flash institucionales para mensajes de éxito, error y advertencia.
+
+## 5. Bloques de Diálogo y Notificaciones
+
+Para mantener la estética corporativa y no utilizar ventanas emergentes nativas del navegador (`alert()` o `confirm()`):
+
+### A. Modal de Confirmación (`x-confirm-modal`)
+- **Fondo oscuro (Backdrop):** `fixed inset-0 bg-stone-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4`.
+- **Caja de diálogo:** `bg-white border border-stone-200 rounded-2xl shadow-xl max-w-md w-full p-6 text-stone-900`.
+- **Estructura interna:**
+  - Icono circular según la acción: ámbar para confirmación general, verde para éxito y rojo para eliminación.
+  - Título en negrita (`text-lg font-semibold text-stone-900`).
+  - Mensaje descriptivo con texto secundario (`text-sm text-stone-600 mt-2`).
+  - Contenedor de botones alineado a la derecha (`mt-6 flex justify-end gap-3`):
+    - Botón **Cancelar**: Estilo secundario (`variant="secondary"`).
+    - Botón **Confirmar**: Estilo según la acción (`variant="success"` para aprobar/firmar o `variant="danger"` para eliminar).
+- **Control de estado:** Gestionado mediante Alpine.js (`x-data`, `x-show`, `x-on:keydown.escape.window`).
+- **Comportamiento:**
+  - El modal se teletransporta al `body` con `x-teleport="body"` para evitar recortes en tablas o contenedores con `overflow`.
+  - Se cierra con `Escape`, al hacer clic en el backdrop o con el botón Cancelar.
+  - Al abrirse, bloquea el scroll del documento y enfoca el botón Cancelar para evitar confirmaciones accidentales.
+  - El slot del componente es el contenido del botón disparador. Si está vacío, se usa `confirm-label`.
+
+**Props disponibles:**
+
+| Prop | Valor por defecto | Descripción |
+| --- | --- | --- |
+| `title` | `¿Confirmar acción?` | Título del diálogo. |
+| `description` | `null` | Texto descriptivo de la acción. |
+| `confirm-label` | `Confirmar` | Texto del botón que envía el formulario. |
+| `cancel-label` | `Cancelar` | Texto del botón que cierra el modal. |
+| `variant` | `primary` | Define el estilo e icono: `primary`, `secondary`, `success` o `danger`. |
+| `action` | Requerido | URL que recibe el formulario. |
+| `method` | `POST` | Método HTTP: `POST`, `PUT`, `PATCH`, `DELETE` o `GET`. |
+| `trigger-variant` | Igual a `variant` | Variante visual del botón disparador. |
+| `trigger-size` | `md` | Tamaño del botón disparador: `sm` o `md`. |
+
+**Ejemplo de eliminación:**
+
+```blade
+<x-confirm-modal
+    title="Eliminar requerimiento"
+    description="¿Eliminar este requerimiento? Esta acción no se puede deshacer."
+    confirm-label="Eliminar"
+    variant="danger"
+    :action="route('requerimientos.destroy', $requerimiento)"
+    method="DELETE"
+    trigger-size="sm"
+>
+    Eliminar
+</x-confirm-modal>
+```
+
+**Ejemplo de aprobación y firma:**
+
+```blade
+<x-confirm-modal
+    title="Aprobar y firmar"
+    description="¿Aprobar y firmar este requerimiento? Después de firmarlo no podrá editarse ni eliminarse."
+    confirm-label="Aprobar y firmar"
+    variant="success"
+    :action="route('requerimientos.aprobar', $requerimiento)"
+>
+    Aprobar y firmar
+</x-confirm-modal>
+```
+
+### B. Mensajes y Alertas Flash (`x-notification`)
+- **Ubicación:** Contenedor flotante en la esquina superior derecha (`fixed top-6 right-6 z-50`), con apilado vertical para varios mensajes.
+- **Inclusión:** Se declara una sola vez en `x-admin-layout`, antes del contenedor principal:
+
+```blade
+<body class="bg-white font-sans text-stone-900 antialiased">
+    <x-notification />
+    ...
+```
+
+- **Claves de sesión admitidas:**
+  - `session('success')`: operación realizada correctamente.
+  - `session('status')`: compatibilidad con el flash existente de Laravel; se muestra como éxito.
+  - `session('error')`: error de operación o bloqueo.
+  - `session('warning')`: advertencia.
+- **Variantes visuales:**
+  - **Éxito (Operación realizada, firma completada):** Fondo `bg-emerald-50`, texto `text-emerald-900`, borde `border border-emerald-300`.
+  - **Peligro / Error (Bloqueo 403, error de operación):** Fondo `bg-red-50`, texto `text-red-900`, borde `border border-red-300`.
+  - **Advertencia:** Fondo `bg-amber-50`, texto `text-amber-900`, borde `border border-amber-300`.
+- **Comportamiento:** Desvanecimiento automático después de 4 segundos usando Alpine.js (`x-init="setTimeout(() => visible = false, 4000)"`), con botón de cierre manual.
+- **Accesibilidad:** Los mensajes de éxito usan `role="status"`; los de error y advertencia usan `role="alert"`.
+- **Ejemplo desde el controlador:**
+
+```php
+return redirect()
+    ->route('requerimientos.show', $requerimiento)
+    ->with('success', 'Requerimiento aprobado y firmado digitalmente.');
+```
+
+### C. Regla de Interacción
+- No usar `alert()` ni `confirm()` nativos del navegador en vistas administrativas.
+- Toda confirmación destructiva o irreversible debe resolverse con `x-confirm-modal`.
+- Todo resultado de guardado, actualización, eliminación o firma debe comunicarse mediante `x-notification`.
