@@ -1,3 +1,5 @@
+@props(['cardWidth' => 'max-w-md'])
+
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
     <head>
@@ -14,16 +16,26 @@
         <!-- Scripts -->
         @vite(['resources/css/app.css', 'resources/js/app.js'])
     </head>
-    <body class="font-sans text-gray-900 antialiased">
-        <div class="min-h-screen flex flex-col sm:justify-center items-center pt-6 sm:pt-0 bg-gray-100">
-            <div>
-                <a href="/">
-                    <x-application-logo class="w-20 h-20 fill-current text-gray-500" />
-                </a>
-            </div>
+    <body class="font-sans text-stone-900 antialiased">
+        <div class="min-h-screen flex flex-col justify-center items-center bg-[#fcfbf9] px-4 py-10 sm:px-6">
+            <div class="w-full {{ $cardWidth }}">
+                <div class="flex justify-center mb-6">
+                    <a href="{{ url('/') }}" class="inline-flex items-center justify-center">
+                        <img
+                            src="{{ asset('images/logo.png') }}"
+                            alt="{{ config('app.name', 'Gestión de Personal') }}"
+                            class="h-16 w-auto object-contain"
+                        >
+                    </a>
+                </div>
 
-            <div class="w-full sm:max-w-md mt-6 px-6 py-4 bg-white shadow-md overflow-hidden sm:rounded-lg">
-                {{ $slot }}
+                <div class="w-full bg-white border border-stone-200 rounded-2xl shadow-sm px-6 py-8 sm:px-8">
+                    {{ $slot }}
+                </div>
+
+                <p class="mt-6 text-center text-xs text-stone-400">
+                    &copy; {{ date('Y') }} {{ config('app.name', 'Gestión de Personal') }}
+                </p>
             </div>
         </div>
     </body>

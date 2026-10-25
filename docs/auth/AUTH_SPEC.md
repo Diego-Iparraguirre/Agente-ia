@@ -1,0 +1,77 @@
+# Especificación Funcional: Módulo de Autenticación, Registro y Consentimiento Legal
+
+## 1. Propósito y Alcance
+Estandarizar las vistas y flujos de autenticación (Login, Registro, Recuperación de Contraseña) del sistema conforme a `docs/UI_GUIDELINES.md`, incorporando el consentimiento obligatorio de la Política de Privacidad y Tratamiento de Datos Personales para postulantes y colaboradores internos y externos (se encuentra en docs/legal/POLITICAS_PRIVACIDAD.md)
+
+## 2. Pautas Visuales y Layout (`guest.blade.php`)
+- **Fondo Global:** Tono beige institucional (`bg-[#fcfbf9]` o variable base de `UI_GUIDELINES`).
+- **Contenedor Principal:** Tarjeta centrada con ancho máximo controlado (`max-w-md w-full`), fondo blanco (`bg-white`), bordes sutiles (`border border-stone-200`), esquinas redondeadas (`rounded-2xl`) y sombra suave (`shadow-sm`).
+- **Identidad Corporativa:** Logotipo o isotipo institucional en la parte superior con tipografía sobria (se encuentra en public/images/logo.png)
+- **Componentes Blade:**
+  - Botones primarios mediante `<x-button variant="primary">`.
+  - Botones secundarios o enlaces mediante `<x-button variant="secondary">` o tipografía `text-stone-600 hover:text-stone-900`.
+  - Inputs con estilos corporativos (`border-stone-300 focus:border-stone-500 focus:ring-stone-500 rounded-lg`).
+  - Prohibición total de ventanas emergentes o diálogos nativos (`alert()`, `confirm()`).
+
+---
+
+## 3. Matriz de Rutas y Controladores
+
+| Método | Ruta | Nombre de Ruta | Acceso | Controlador / Acción | Propósito |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **GET** | `/login` | `login` | Invitado | `AuthenticatedSessionController@create` | Formulario de inicio de sesión. |
+| **POST** | `/login` | `login` | Invitado | `AuthenticatedSessionController@store` | Autenticación y creación de sesión. |
+| **POST** | `/logout` | `logout` | Autenticado | `AuthenticatedSessionController@destroy` | Cierre de sesión y revocación. |
+| **GET** | `/register` | `register` | Invitado | `RegisteredUserController@create` | Formulario de registro de usuario. |
+| **POST** | `/register` | `register` | Invitado | `RegisteredUserController@store` | Validación, consentimiento y alta. |
+| **GET** | `/politicas-privacidad` | `politicas.privacidad` | Público | Vista estática / Controlador Legal | Consulta pública de términos y privacidad. |
+
+---
+
+## 4. Especificación de Vistas
+
+### A. Vista de Inicio de Sesión (`resources/views/auth/login.blade.php`)
+- **Encabezado:** Título "Iniciar sesión" con descripción breve del acceso al sistema de gestión de personal.
+- **Campos del Formulario:**
+  - Correo electrónico (`type="email"`, obligatorio).
+  - Contraseña (`type="password"`, obligatorio).
+- **Acciones y Controles:**
+  - Checkbox "Recordarme" (`remember_me`).
+  - Enlace "¿Olvidaste tu contraseña?" (`route('password.request')`).
+  - Botón de envío: `<x-button variant="primary" class="w-full justify-center">Iniciar sesión</x-button>`.
+  - Enlace inferior de navegación: "¿No tienes una cuenta? Regístrate aquí" (`route('register')`).
+
+### B. Vista de Registro (`resources/views/auth/register.blade.php`)
+- **Encabezado:** Título "Crear cuenta" orientado a nuevos reclutadores y candidatos.
+- **Campos del Formulario:**
+  - Nombre completo (`name`, string, max 255).
+  - Correo electrónico (`email`, email único en `users`).
+  - Contraseña (`password`, min 8 caracteres, confirmación obligatoria).
+  - Confirmar contraseña (`password_confirmation`).
+- **Cláusula de Consentimiento Obligatorio:**
+  - Checkbox con identificador `politica_privacidad`.
+  - Etiqueta textual: "He leído y acepto la [Política de Privacidad] para la evaluación de candidatos internos y externos."
+  - El texto "[Política de Privacidad]" debe ser un hipervínculo que abra `route('politicas.privacidad')` en una nueva pestaña (`target="_blank"`).
+- **Botón de Envío:** `<x-button variant="primary" class="w-full justify-center">Crear cuenta</x-button>`.
+- **Enlace inferior:** "¿Ya tienes una cuenta? Inicia sesión" (`route('login')`).
+
+### C. Vista Pública de Política de Privacidad (`resources/views/legal/privacidad.blade.php`)
+- Vista con diseño de lectura limpia bajo el mismo fondo beige.
+- Contenido estructurado:
+  1. Identificación del responsable del tratamiento de datos.
+  2. Finalidad del tratamiento (evaluación de convocatorias internas y externas, perfiles de competencias).
+  3. Integridad documental y auditoría mediante hashes SHA-256.
+  4. Distinción del tratamiento para personal interno (legajo laboral) y postulantes externos.
+  5. Derechos ARCO y política de no cesión a terceros.
+- Enlace de retorno visible para volver a la pantalla de registro o login.
+
+---
+
+## 5. Reglas de Negocio y Validación Backend
+
+1. **Validación de Registro (`RegisteredUserController` / `RegisterRequest`):**
+   ```php
+   'name' => ['required', 'string', 'max:255'],
+   'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:'.User::class],
+   'password' => ['required', 'confirmed', Rules\Password::defaults()],
+   'politica_privacidad' => ['accepted'],

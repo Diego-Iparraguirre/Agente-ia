@@ -12,6 +12,9 @@ Route::get('/dashboard', function () {
     return view('dashboard');
 })->middleware(['auth', 'verified'])->name('dashboard');
 
+// Consulta pública de la Política de Privacidad (sin autenticación).
+Route::view('/politicas-privacidad', 'legal.privacidad')->name('politicas.privacidad');
+
 // Verificación pública de documentos firmados (sin autenticación).
 Route::get('/verificar/{hash}', [RequerimientoController::class, 'verificar'])
     ->name('requerimientos.verificar');
