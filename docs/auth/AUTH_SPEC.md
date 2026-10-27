@@ -75,3 +75,16 @@ Estandarizar las vistas y flujos de autenticación (Login, Registro, Recuperaci�
    'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:'.User::class],
    'password' => ['required', 'confirmed', Rules\Password::defaults()],
    'politica_privacidad' => ['accepted'],
+   ```
+
+## 6. Roles de Usuario y Permisos
+
+- La tabla `users` incluye el campo `rol` (`string(30)`, valor por defecto `reclutador`).
+- Roles soportados: `admin` y `reclutador`.
+- Los usuarios creados mediante el registro público reciben el rol `reclutador` por defecto.
+- El modelo `User` expone los helpers de autorización:
+  - `esAdmin(): bool`: verdadero cuando `rol === 'admin'`.
+  - `esReclutador(): bool`: verdadero cuando `rol === 'reclutador'`.
+  - `puedeFirmar(): bool`: verdadero para `admin` y `reclutador`.
+- `UserFactory` genera usuarios con rol `reclutador` por defecto y ofrece los estados `admin()` y `reclutador()`.
+- `DatabaseSeeder` crea un usuario administrador (`admin@example.com`) y un usuario reclutador (`test@example.com`).

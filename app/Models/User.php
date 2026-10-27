@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
-#[Fillable(['name', 'email', 'password'])]
+#[Fillable(['name', 'email', 'password', 'rol'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
@@ -28,5 +28,29 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
         ];
+    }
+
+    /**
+     * Determine whether the user has the admin role.
+     */
+    public function esAdmin(): bool
+    {
+        return $this->rol === 'admin';
+    }
+
+    /**
+     * Determine whether the user has the recruiter role.
+     */
+    public function esReclutador(): bool
+    {
+        return $this->rol === 'reclutador';
+    }
+
+    /**
+     * Determine whether the user is allowed to sign requirements.
+     */
+    public function puedeFirmar(): bool
+    {
+        return $this->esReclutador() || $this->esAdmin();
     }
 }

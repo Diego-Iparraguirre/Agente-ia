@@ -38,26 +38,26 @@ El módulo de Requerimientos ya usa este esquema de forma parcial: requests en `
 
 ### Módulos y capacidades implementadas
 
-- **Autenticación y control de acceso base:** Laravel Breeze con login, registro, recuperación de contraseña, verificación de correo y perfil de usuario.
+- **Autenticación y control de acceso base:** Laravel Breeze con login, registro, recuperación de contraseña, verificación de correo y perfil de usuario. La tabla `users` incluye el campo `rol` (`admin` o `reclutador`, con default `reclutador`) y el modelo `User` expone los helpers `esAdmin()`, `esReclutador()` y `puedeFirmar()`.
 - **Requerimientos de Personal:** CRUD completo, estados `pendiente` y `firmado` en el flujo operativo (el esquema conserva `completo`), aprobación con firma digital y bloqueo de edición, eliminación y re-firma después de firmar.
 - **Integración con n8n:** webhook con Chat Trigger para asistencia interactiva en el perfil del puesto y autocompletado de habilidades técnicas y blandas. La URL se configura en `N8N_REQUERIMIENTOS_WEBHOOK_URL` (`config/services.php`). El autocompletado depende de que el workflow devuelva la estructura JSON esperada.
 - **Generación documental:** plantilla PDF institucional A4 con dompdf, metadatos, tablas de datos y competencias, sello de certificación y código QR en SVG base64.
 - **Doble integridad criptográfica:** `firma_requerimiento.hash` contiene el SHA-256 de los datos de negocio, mientras que `firma_requerimiento.hash_archivo` contiene el SHA-256 binario del PDF almacenado.
 - **Descarga protegida:** `GET /requerimientos/{requerimiento}/descargar-pdf` entrega el PDF oficial solo si el requerimiento está firmado y el archivo existe.
 - **Verificación pública:** `GET /verificar/{hash}` permite auditoría externa sin autenticación, mostrando los datos inmutables o una alerta si el hash no existe.
-- **Suite de pruebas automatizadas:** pruebas unitarias base y de integración/feature para autenticación, perfil y flujo completo de requerimientos, incluyendo firma, PDF, descarga y verificación pública.
+- **Suite de pruebas automatizadas:** pruebas unitarias base y de integración/feature para autenticación, perfil y flujo completo de requerimientos, incluyendo firma, PDF, descarga y verificación pública. También cubre los roles de usuario (`tests/Unit/Auth/UserRoleTest.php`) y el valor por defecto de `empleado.activo` (`tests/Unit/Empleado/EmpleadoTest.php`).
 - **Planes y pagos:** tablas y modelos base (`Plan`, `Suscripcion`, `Pago`) con campos para Yape; el flujo funcional de suscripción y pago aún no está implementado.
 - **Postulaciones:** tablas y modelos base (`OrigenCandidato`, `Postulacion`); la interfaz y los flujos funcionales aún no están implementados.
 
 ## Modelos y Tablas
 
 ### Personas y acceso
-- `User` (`users`): id, name, email (unique), email_verified_at, password, remember_token, timestamps.
+- `User` (`users`): id, name, email (unique), email_verified_at, password, rol varchar(30) default 'reclutador', remember_token, timestamps. Helpers: `esAdmin()`, `esReclutador()`, `puedeFirmar()`. `DatabaseSeeder` crea `admin@example.com` (rol `admin`) y `test@example.com` (rol `reclutador`).
 - `Persona` (`persona`): id, nombres varchar(150), apellidos varchar(150), celular varchar(20), correo varchar(100) nullable, habilidades json nullable.
 - `Rol` (`rol`): id, nombre_rol varchar(50).
 - `Departamento` (`departamento`): id, nombre_departamento varchar(50).
 - `Modalidad` (`modalidad`): id, nombre_modalidad varchar(50).
-- `Empleado` (`empleado`): id, fk_persona, fk_rol, activo boolean, timestamps. `belongsTo` Persona, Rol; `hasMany` Requerimiento.
+- `Empleado` (`empleado`): id, fk_persona, fk_rol, activo boolean default true, timestamps. El modelo define `$attributes = ['activo' => true]` para que las nuevas instancias nazcan activas. `belongsTo` Persona, Rol; `hasMany` Requerimiento.
 
 ### Requerimientos
 - `Requerimiento` (`requerimiento`): id, titulo varchar(255), fecha_limite date nullable, ruta_documento varchar(255) nullable, fk_empleado, detalles json nullable, estado enum(pendiente, firmado, completo) default 'pendiente', cantidad_vacantes int, fk_departamento, fk_modalidad. `belongsTo` Empleado, Departamento, Modalidad; `hasMany` Postulacion, FirmaRequerimiento.
@@ -81,6 +81,8 @@ El módulo de Requerimientos ya usa este esquema de forma parcial: requests en `
 - Usar los componentes institucionales (`x-button`, `x-badge`, `x-card`, `x-table`, `x-confirm-modal`, `x-notification`) y respetar la paleta de `docs/UI_GUIDELINES.md`.
 - No usar `alert()` ni `confirm()` nativos del navegador en vistas administrativas.
 - Respetar la inmutabilidad del requerimiento después de la firma: no permitir edición, eliminación ni nueva firma.
+- Usar los helpers `esAdmin()`, `esReclutador()` y `puedeFirmar()` del modelo `User` para autorización por rol; no comparar strings de rol directamente en controladores o vistas.
+- Mantener `empleado.activo` con default `true` tanto en la base de datos como en el modelo.
 - Toda funcionalidad nueva debe incluir o actualizar sus pruebas en `tests/Feature/[Modulo]/` y `tests/Unit/[Modulo]/` según corresponda.
 - Mantener actualizada la documentación `docs/[modulo]/[MODULO]_SPEC.md` cuando cambien reglas de negocio, esquema de datos o flujos.
 - Código limpio y sin dependencias no solicitadas.

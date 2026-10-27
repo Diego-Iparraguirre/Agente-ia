@@ -10,6 +10,10 @@ class Empleado extends Model
 {
     protected $table = 'empleado';
 
+    protected $attributes = [
+        'activo' => true,
+    ];
+
     protected $fillable = [
         'fk_persona',
         'fk_rol',

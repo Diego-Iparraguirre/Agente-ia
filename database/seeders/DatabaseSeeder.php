@@ -17,7 +17,12 @@ class DatabaseSeeder extends Seeder
     {
         // User::factory(10)->create();
 
-        User::factory()->create([
+        User::factory()->admin()->create([
+            'name' => 'Administrador',
+            'email' => 'admin@example.com',
+        ]);
+
+        User::factory()->reclutador()->create([
             'name' => 'Test User',
             'email' => 'test@example.com',
         ]);
