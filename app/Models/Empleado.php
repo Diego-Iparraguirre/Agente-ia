@@ -17,12 +17,24 @@ class Empleado extends Model
     protected $fillable = [
         'fk_persona',
         'fk_rol',
+        'fec_incorporacion',
         'activo',
     ];
 
     protected $casts = [
+        'fec_incorporacion' => 'date',
         'activo' => 'boolean',
     ];
+
+    /**
+     * Assign the incorporation date automatically when it is not provided.
+     */
+    protected static function booted(): void
+    {
+        static::creating(function (Empleado $empleado): void {
+            $empleado->fec_incorporacion ??= now()->toDateString();
+        });
+    }
 
     public function persona(): BelongsTo
     {

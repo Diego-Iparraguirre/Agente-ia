@@ -7,7 +7,7 @@
         </div>
     </x-slot>
 
-    <div class="-m-8 min-h-[calc(100vh-4rem)] bg-[#fcfbf9] p-8">
+    <div class="-m-8 min-h-[calc(100vh-4rem)] bg-white p-8">
         <header>
             <p class="text-xs font-semibold uppercase tracking-wider text-amber-900">Resumen</p>
             <h1 class="mt-2 text-3xl font-semibold tracking-tight text-stone-900">Dashboard</h1>

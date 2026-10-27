@@ -9,6 +9,7 @@
     - **Item Inactivo:** `text-stone-700 hover:bg-[#EFE9E1] hover:text-stone-900 rounded-lg px-3 py-2 flex items-center gap-3 transition-colors`.
 - **Main Content (Área de trabajo derecha):**
   - Ocupa el espacio restante (`flex-1 min-w-0 bg-white overflow-y-auto`).
+  - **Fondo obligatorio:** blanco puro (`bg-white`) en todas las vistas internas autenticadas, incluyendo `/dashboard`, requerimientos, empleados y perfil. No se debe usar beige, `#fcfbf9` ni tonos similares como fondo del área de trabajo administrativa.
   - Cabecera de contenido opcional (Breadcrumb / Título de módulo + Botón de acción principal superior).
   - Área interna con padding consistente: `p-8 max-w-7xl mx-auto`.
 
@@ -17,10 +18,10 @@
 ## 2. Paleta de Colores y Tokens de Diseño
 
 ### A. Superficies
-- **Fondo de Barra Lateral:** `#F5F0EA` (`bg-[#F5F0EA]`).
-- **Fondo General del Sistema:** `#FFFFFF` (`bg-white`).
+- **Fondo de Barra Lateral:** `#F5F0EA` (`bg-[#F5F0EA]`). El beige se conserva únicamente en el sidebar y en componentes específicos.
+- **Fondo del Área de Trabajo Administrativa:** `#FFFFFF` (`bg-white`). Es el fondo global de `/dashboard`, requerimientos, empleados y demás páginas internas autenticadas.
 - **Superficie de Tarjetas y Tablas:** `#FFFFFF` (`bg-white` con `border border-stone-200`).
-- **Superficie Secundaria / Secciones Tenues:** `#FAF7F2` (`bg-[#FAF7F2]`).
+- **Superficie Secundaria / Secciones Tenues:** `#FAF7F2` (`bg-[#FAF7F2]`), solo para componentes internos como paneles de chat, cajas de datos o estados; nunca como fondo global del contenido.
 - **Bordes y Divisores:** `#E7E5E4` (`border-stone-200`).
 
 ### B. Tipografía
@@ -28,7 +29,7 @@
 - **Texto Secundario (Descripciones, cabeceras de tabla):** `#78716C` (`text-stone-500`).
 - **Placeholders e Inactivos:** `#A8A29E` (`text-stone-400`).
 
-### C. Acciones e Interactividad (Armonizadas con base Beige)
+### C. Acciones e Interactividad (Armonizadas con la paleta institucional)
 - **Acción Principal (Primario):** Café ámbar oscuro (`bg-amber-900 hover:bg-amber-950 text-white shadow-sm`).
 - **Acción Secundaria (Neutro):** Fondo beige claro (`bg-[#EFE9E1] hover:bg-[#E5DDCF] text-stone-900 border border-stone-300`).
 - **Acción de Éxito / Aprobación / Firma:** Verde institucional (`bg-emerald-700 hover:bg-emerald-800 text-white shadow-sm`).
@@ -43,6 +44,8 @@
 ---
 
 ## 3. Patrones de Pantallas Administrativas
+
+Todas las vistas administrativas heredan el fondo blanco puro (`bg-white`) del `x-admin-layout`. El beige se reserva para el sidebar, botones secundarios, cabeceras de tabla y superficies internas de componentes.
 
 ### A. Vistas de Listado y Tablas de Gestión (`index`)
 - **Contenedor:** Tarjeta base `bg-white border border-stone-200 rounded-xl overflow-hidden shadow-sm`.

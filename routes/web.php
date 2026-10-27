@@ -25,6 +25,7 @@ Route::middleware('auth')->group(function () {
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 
     require __DIR__.'/requerimientos.php';
+    require __DIR__.'/empleados.php';
 });
 
 // Ruta temporal para validar el sistema de diseño (eliminar en producción).
