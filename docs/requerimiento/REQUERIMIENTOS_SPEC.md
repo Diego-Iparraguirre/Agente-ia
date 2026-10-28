@@ -10,11 +10,13 @@ Gestionar el ciclo de vida de los requerimientos de personal: creación asistida
 - **Form Requests:**
   - `app/Http/Requests/Requerimiento/StoreRequerimientoRequest.php`
   - `app/Http/Requests/Requerimiento/UpdateRequerimientoRequest.php`
+  - `app/Http/Requests/Requerimiento/AprobarRequerimientoRequest.php`
 - **Vistas:**
   - `resources/views/requerimientos/index.blade.php`
   - `resources/views/requerimientos/create.blade.php`
   - `resources/views/requerimientos/edit.blade.php`
   - `resources/views/requerimientos/show.blade.php`
+  - `resources/views/requerimientos/partials/signature-modal.blade.php`
 - **Rutas:** `routes/requerimientos.php` (cargado dentro del grupo auth en `routes/web.php`)
 
 ## 3. Matriz de Rutas y Métodos del Controlador
@@ -28,7 +30,7 @@ Gestionar el ciclo de vida de los requerimientos de personal: creación asistida
 | **GET** | `/requerimientos/{requerimiento}/editar` | `requerimientos.edit` | Muestra el formulario con los datos cargados para modificarlos (solo si está `pendiente`). |
 | **PUT** | `/requerimientos/{requerimiento}` | `requerimientos.update` | Procesa y actualiza los cambios enviados desde la vista de edición. |
 | **DELETE** | `/requerimientos/{requerimiento}` | `requerimientos.destroy` | Elimina el requerimiento de la base de datos (solo si está en borrador `pendiente`). |
-| **POST** | `/requerimientos/{requerimiento}/aprobar` | `requerimientos.aprobar` | Genera el hash SHA-256, crea el registro en `firma_requerimiento` y cambia el estado a `firmado`. |
+| **POST** | `/requerimientos/{requerimiento}/aprobar` | `requerimientos.aprobar` | Valida la contraseña actual del usuario, genera el hash SHA-256, crea el registro en `firma_requerimiento` y cambia el estado a `firmado`. |
 
 
 ## 4. Flujo Operativo y Vistas
@@ -43,10 +45,26 @@ Gestionar el ciclo de vida de los requerimientos de personal: creación asistida
 - **Detalle Técnico (Asistido por Agente n8n):**
   - Componente de chat interactivo en Alpine.js que consume el webhook de n8n.
   - Mientras `completado: false`: muestra la conversación para que el reclutador responda.
-  - Al recibir `completado: true`: convierte los arrays a texto separado por comas (`.join(', ')`) y rellena automáticamente dos campos:
+  - Al recibir `completado: true`, el agente debe devolver una respuesta estructurada con el siguiente esquema:
+    ```json
+    {
+      "completado": true,
+      "titulo": "Desarrollador Backend Senior",
+      "habilidades_tecnicas": ["Habilidad 1", "Habilidad 2"],
+      "habilidades_blandas": ["Competencia 1", "Competencia 2"]
+    }
+    ```
+  - **Campo `titulo`:** string corto, sobrio y representativo del puesto solicitado. Es requerido en la respuesta estructurada de finalización, debe tener un máximo de 60 caracteres y no debe incluir florituras ni palabras de relleno. Si el agente no lo envía, el formulario conserva el título que ya tenga el usuario.
+  - **Autocompletado del título:**
+    - El valor `data.titulo` se enlaza al input `name="titulo"` mediante `x-model="titulo"`.
+    - Si el input está vacío, se completa automáticamente con la sugerencia del agente y se muestra una nota indicando que el usuario puede editarla.
+    - Si el usuario ya escribió un título manualmente, no se sobrescribe. La sugerencia se muestra en un bloque aparte con la acción explícita **Usar sugerencia**; solo se aplica si el usuario la confirma.
+    - El título final se valida en el backend como string requerido y con un máximo de 60 caracteres.
+  - Al recibir las habilidades, convierte los arrays a texto separado por comas (`.join(', ')`) y rellena automáticamente:
     - Input `habilidades_tecnicas`
     - Input `habilidades_blandas`
 - **Persistencia en Base de Datos:**
+  - El campo `titulo` se almacena en `requerimiento.titulo`.
   - El campo `detalles` (JSON) en la tabla `requerimiento` almacena exclusivamente:
     ```json
     {
@@ -68,7 +86,7 @@ Gestionar el ciclo de vida de los requerimientos de personal: creación asistida
     - Botón `Ver` (lleva a `show`).
     - Botón `Editar` (lleva a `edit`).
     - Botón `Eliminar` (formulario POST/DELETE con confirmación).
-    - Botón destacado `Aprobar y Firmar` (dispara la acción de firmado).
+    - Botón destacado `Aprobar y Firmar` (abre el modal de confirmación con contraseña; no envía el formulario directamente).
   - **Si YA está firmado:**
     - Botón `Ver` (activo).
     - Botón `Editar` (OCULTO / NO RENDERIZADO).
@@ -81,7 +99,7 @@ Gestionar el ciclo de vida de los requerimientos de personal: creación asistida
 - Vista con maquetación HTML simulando un documento formal/corporativo impreso (hoja membretada, metadatos, tabla de competencias).
 - **Si NO está firmado:**
   - Botón visible: `Editar Requerimiento`.
-  - Botón visible: `Aprobar y Firmar`.
+  - Botón visible: `Aprobar y Firmar` (abre el modal de confirmación con contraseña; no envía el formulario directamente).
 - **Si YA está firmado:**
   - El botón `Editar` NO aparece.
   - Bloque visual de firma digital al pie con:
@@ -94,6 +112,14 @@ Gestionar el ciclo de vida de los requerimientos de personal: creación asistida
 
 ### D. Firma Criptográfica (`RequerimientoController@aprobar`)
 - Acción mediante ruta `POST requerimientos/{requerimiento}/aprobar`.
+- **Confirmación de contraseña:** antes de procesar la firma, el usuario debe autorizar la operación en el modal institucional **Confirmación de firma digital**.
+  - El modal muestra la advertencia: “Al firmar este requerimiento se generará el sello digital SHA-256 y no podrá volver a ser editado. Ingresa tu contraseña para autorizar la operación.”
+  - Incluye un input `name="password"`, `type="password"`, obligatorio y con placeholder `Ingresa tu contraseña actual`.
+  - El botón `Cancelar` cierra el modal y limpia el formulario; el botón `Confirmar y firmar` envía la solicitud.
+  - La validación se centraliza en `AprobarRequerimientoRequest` con las reglas `required` y `current_password`.
+  - Si la contraseña falta o es incorrecta, se redirige de vuelta con errores de validación y el mensaje `Contraseña incorrecta`; el requerimiento permanece en estado `pendiente`, no se crea la firma y no se genera el PDF.
+  - El modal se reabre automáticamente cuando existe un error de contraseña, identificando la fila o sección de origen mediante los campos ocultos `requerimiento_id` y `origen`.
+  - La autorización exige que el usuario pueda firmar (`puedeFirmar()`) y que el requerimiento no esté firmado.
 - Concatena los datos del requerimiento con metadatos de auditoría:
   - `ID|titulo|vacantes|fecha_limite|fk_departamento|fk_reclutador|detalles_json|user_id|ip|timestamp`
 - Genera el hash `hash('sha256', $cadena)`.
@@ -110,13 +136,15 @@ Gestionar el ciclo de vida de los requerimientos de personal: creación asistida
 1. En `update()` y `destroy()` de `RequerimientoController`:
    - Validar si existe registro en `firma_requerimiento` asociado a ese ID.
    - Si existe, abortar inmediatamente con código HTTP `403 Forbidden` impidiendo cualquier cambio o borrado.
-2. Formatos de fecha controlados y consistentes con la zona horaria del servidor.
+2. La aprobación y firma requiere la contraseña actual del usuario autenticado. La validación `required|current_password` es obligatoria y un fallo no debe alterar el requerimiento ni crear registros en `firma_requerimiento`.
+3. Formatos de fecha controlados y consistentes con la zona horaria del servidor.
 
 ## 6. Generación de PDF Institucional, Integridad y Verificación
 
 ### A. Flujo de Aprobación, Criptografía y Emisión
 1. Al ejecutar `POST /requerimientos/{requerimiento}/aprobar`:
    - Validar que el requerimiento se encuentre estrictamente en estado `pendiente` (retornar 403 si ya está firmado o procesado).
+   - Validar la contraseña actual del usuario con `required|current_password`; si falla, redirigir con el error `Contraseña incorrecta` y no ejecutar ningún cambio.
    - Generar el hash criptográfico SHA-256 de los datos inmutables del requerimiento concatenados con fecha/hora, ID de usuario responsable e IP de origen.
    - Insertar el registro correspondiente en la tabla `firma_requerimiento`.
    - Actualizar el estado del requerimiento a `'firmado'`.

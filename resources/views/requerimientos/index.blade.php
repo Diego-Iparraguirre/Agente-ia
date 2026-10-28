@@ -115,16 +115,12 @@
                                         Eliminar
                                     </x-confirm-modal>
 
-                                    <x-confirm-modal
-                                        title="Aprobar y firmar"
-                                        description="¿Aprobar y firmar este requerimiento? Después de firmarlo no podrá editarse ni eliminarse."
-                                        confirm-label="Aprobar y firmar"
-                                        variant="success"
-                                        :action="route('requerimientos.aprobar', $requerimiento)"
-                                        trigger-size="sm"
-                                    >
-                                        Aprobar y firmar
-                                    </x-confirm-modal>
+                                    @include('requerimientos.partials.signature-modal', [
+                                        'requerimiento' => $requerimiento,
+                                        'modalKey' => 'index',
+                                        'origen' => 'index',
+                                        'triggerSize' => 'sm',
+                                    ])
                                 @endif
                             </div>
                         </td>

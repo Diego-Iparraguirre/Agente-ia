@@ -26,6 +26,14 @@ class UpdateRequerimientoRequest extends FormRequest
      */
     protected function prepareForValidation(): void
     {
+        $titulo = $this->input('titulo');
+
+        if (is_string($titulo)) {
+            $this->merge([
+                'titulo' => trim((string) preg_replace('/\s+/u', ' ', $titulo)),
+            ]);
+        }
+
         foreach (['habilidades_tecnicas', 'habilidades_blandas'] as $campo) {
             $valor = $this->input($campo);
 
@@ -44,7 +52,7 @@ class UpdateRequerimientoRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'titulo' => ['required', 'string', 'max:255'],
+            'titulo' => ['required', 'string', 'max:60'],
             'cantidad_vacantes' => ['required', 'integer', 'min:1'],
             'fecha_limite' => ['nullable', 'date'],
             'fk_departamento' => ['required', 'integer', 'exists:departamento,id'],

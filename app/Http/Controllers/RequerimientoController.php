@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\Requerimiento\AprobarRequerimientoRequest;
 use App\Http\Requests\Requerimiento\StoreRequerimientoRequest;
 use App\Http\Requests\Requerimiento\UpdateRequerimientoRequest;
 use App\Models\Departamento;
@@ -11,7 +12,6 @@ use App\Models\Modalidad;
 use App\Models\Requerimiento;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
@@ -158,7 +158,7 @@ class RequerimientoController extends Controller
     /**
      * Sign the requirement with an immutable SHA-256 hash.
      */
-    public function aprobar(Request $request, Requerimiento $requerimiento): RedirectResponse
+    public function aprobar(AprobarRequerimientoRequest $request, Requerimiento $requerimiento): RedirectResponse
     {
         $this->asegurarEditable($requerimiento);
 

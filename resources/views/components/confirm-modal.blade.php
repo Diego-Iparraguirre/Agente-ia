@@ -8,6 +8,7 @@
     'method' => 'POST',
     'triggerVariant' => null,
     'triggerSize' => 'md',
+    'open' => false,
 ])
 
 @php
@@ -17,6 +18,7 @@
     $modalId = 'confirm-modal-'.\Illuminate\Support\Str::uuid();
     $titleId = $modalId.'-title';
     $descriptionId = $modalId.'-description';
+    $hasBody = isset($body) && ! $body->isEmpty();
 
     $confirmVariant = in_array($variant, ['primary', 'secondary', 'success', 'danger'], true)
         ? $variant
@@ -31,9 +33,15 @@
 @endphp
 
 <div
-    x-data="{ open: false }"
-    x-on:keydown.escape.window="open = false"
-    x-effect="document.body.classList.toggle('overflow-hidden', open); if (open) { $nextTick(() => $refs.cancelButton?.focus()); }"
+    x-data="{
+        open: @js($open),
+        close() {
+            this.open = false;
+            this.$nextTick(() => this.$refs.confirmForm?.reset());
+        },
+    }"
+    x-on:keydown.escape.window="close()"
+    x-effect="document.body.classList.toggle('overflow-hidden', open); if (open) { $nextTick(() => ($refs.passwordInput ?? $refs.cancelButton)?.focus()); }"
     {{ $attributes->merge(['class' => 'inline-flex']) }}
 >
     <x-button
@@ -59,7 +67,7 @@
             aria-modal="true"
             aria-labelledby="{{ $titleId }}"
             @if ($description) aria-describedby="{{ $descriptionId }}" @endif
-            x-on:click.self="open = false"
+            x-on:click.self="close()"
         >
             <div
                 x-show="open"
@@ -101,7 +109,12 @@
                     </div>
                 </div>
 
-                <form method="{{ $formMethod }}" action="{{ $action }}" class="mt-6 flex justify-end gap-3">
+                <form
+                    method="{{ $formMethod }}"
+                    action="{{ $action }}"
+                    class="mt-6"
+                    x-ref="confirmForm"
+                >
                     @if ($formMethod !== 'GET')
                         @csrf
 
@@ -110,13 +123,21 @@
                         @endif
                     @endif
 
-                    <x-button type="button" variant="secondary" x-ref="cancelButton" x-on:click="open = false">
-                        {{ $cancelLabel }}
-                    </x-button>
+                    @if ($hasBody)
+                        <div class="space-y-4">
+                            {{ $body }}
+                        </div>
+                    @endif
 
-                    <x-button type="submit" :variant="$confirmVariant">
-                        {{ $confirmLabel }}
-                    </x-button>
+                    <div class="{{ $hasBody ? 'mt-6' : '' }} flex justify-end gap-3">
+                        <x-button type="button" variant="secondary" x-ref="cancelButton" x-on:click="open = false; $el.form?.reset()">
+                            {{ $cancelLabel }}
+                        </x-button>
+
+                        <x-button type="submit" :variant="$confirmVariant">
+                            {{ $confirmLabel }}
+                        </x-button>
+                    </div>
                 </form>
             </div>
         </div>

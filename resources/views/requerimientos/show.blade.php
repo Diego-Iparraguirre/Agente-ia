@@ -23,16 +23,12 @@
                 Editar
             </x-button>
 
-            <x-confirm-modal
-                title="Aprobar y firmar"
-                description="¿Aprobar y firmar este requerimiento? Después de firmarlo no podrá editarse ni eliminarse."
-                confirm-label="Aprobar y firmar"
-                variant="success"
-                :action="route('requerimientos.aprobar', $requerimiento)"
-                trigger-size="sm"
-            >
-                Aprobar y firmar
-            </x-confirm-modal>
+            @include('requerimientos.partials.signature-modal', [
+                'requerimiento' => $requerimiento,
+                'modalKey' => 'header',
+                'origen' => 'header',
+                'triggerSize' => 'sm',
+            ])
         @endif
     </x-slot>
 
@@ -239,8 +235,8 @@
                 @else
                     <section class="pt-8">
                         <div class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-                            Este documento aún no cuenta con firma digital. Al aprobarlo se generará un hash SHA-256
-                            inmutable y el requerimiento dejará de ser editable.
+                            Este documento aún no cuenta con firma digital. Al aprobarlo se solicitará tu contraseña actual,
+                            se generará un hash SHA-256 inmutable y el requerimiento dejará de ser editable.
                         </div>
 
                         <div class="mt-6 flex flex-wrap items-center justify-end gap-3">
@@ -248,15 +244,11 @@
                                 Editar requerimiento
                             </x-button>
 
-                            <x-confirm-modal
-                                title="Aprobar y firmar"
-                                description="¿Aprobar y firmar este requerimiento? Después de firmarlo no podrá editarse ni eliminarse."
-                                confirm-label="Aprobar y firmar"
-                                variant="success"
-                                :action="route('requerimientos.aprobar', $requerimiento)"
-                            >
-                                Aprobar y firmar
-                            </x-confirm-modal>
+                            @include('requerimientos.partials.signature-modal', [
+                                'requerimiento' => $requerimiento,
+                                'modalKey' => 'footer',
+                                'origen' => 'footer',
+                            ])
                         </div>
                     </section>
                 @endif

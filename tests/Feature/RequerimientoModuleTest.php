@@ -89,7 +89,9 @@ class RequerimientoModuleTest extends TestCase
         $this->assertSame('Desarrollador Backend Senior', $requerimiento->fresh()->titulo);
 
         $this->actingAs($user)
-            ->post(route('requerimientos.aprobar', $requerimiento))
+            ->post(route('requerimientos.aprobar', $requerimiento), [
+                'password' => 'password',
+            ])
             ->assertRedirect(route('requerimientos.show', $requerimiento));
 
         $requerimiento->refresh();

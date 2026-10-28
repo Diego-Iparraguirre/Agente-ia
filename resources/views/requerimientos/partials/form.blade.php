@@ -1,5 +1,7 @@
 @php
     $detalles = $requerimiento?->detalles ?? [];
+    $tituloInicial = old('titulo', $requerimiento?->titulo ?? '');
+    $tituloInicial = is_string($tituloInicial) ? $tituloInicial : '';
     $tecnicasOld = old('habilidades_tecnicas', $detalles['habilidades_tecnicas'] ?? []);
     $blandasOld = old('habilidades_blandas', $detalles['habilidades_blandas'] ?? []);
 
@@ -22,6 +24,7 @@
     x-data="requerimientoForm({
         webhookUrl: @js($n8nWebhookUrl),
         mensajeInicial: @js($mensajeInicial),
+        titulo: @js($tituloInicial),
         habilidadesTecnicas: @js($tecnicasIniciales),
         habilidadesBlandas: @js($blandasIniciales),
         iniciales: { tecnicas: @js($tecnicasIniciales), blandas: @js($blandasIniciales) },
@@ -52,11 +55,43 @@
                                 id="titulo"
                                 name="titulo"
                                 type="text"
-                                value="{{ old('titulo', $requerimiento?->titulo) }}"
+                                x-model="titulo"
+                                maxlength="60"
+                                @input="tituloAutocompletado = false"
+                                value="{{ $tituloInicial }}"
                                 placeholder="Ej. Desarrollador Backend Senior"
                                 required
                                 @class([$inputClass, $errorClass => $errors->has('titulo')])
                             >
+                            <p class="mt-1 text-xs text-stone-500">
+                                Máximo 60 caracteres. El asistente puede sugerirlo y puedes editarlo antes de guardar.
+                            </p>
+
+                            <div
+                                x-show="tituloSugerido !== ''"
+                                class="mt-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+                                style="display: none;"
+                            >
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <p>
+                                        Sugerencia del asistente:
+                                        <span class="font-medium" x-text="tituloSugerido"></span>
+                                    </p>
+
+                                    <x-button variant="secondary" size="sm" type="button" @click="usarTituloSugerido">
+                                        Usar sugerencia
+                                    </x-button>
+                                </div>
+                            </div>
+
+                            <p
+                                x-show="tituloAutocompletado"
+                                class="mt-1 text-xs text-emerald-700"
+                                style="display: none;"
+                            >
+                                Título sugerido por el asistente. Puedes editarlo antes de guardar.
+                            </p>
+
                             <x-input-error :messages="$errors->get('titulo')" class="mt-1" />
                         </div>
 
@@ -290,7 +325,7 @@
                                 class="rounded-lg border border-emerald-300 bg-emerald-100 px-3 py-2 text-xs text-emerald-900"
                                 style="display: none;"
                             >
-                                Perfil completado. Las habilidades se cargaron en el formulario; puedes ajustarlas antes de guardar.
+                                Perfil completado. Las habilidades y, cuando correspondía, el título se cargaron en el formulario; puedes ajustarlos antes de guardar.
                             </div>
 
                             <div class="flex items-center gap-2">
@@ -342,6 +377,9 @@
             cargando: false,
             error: null,
             completado: false,
+            titulo: config.titulo || '',
+            tituloSugerido: '',
+            tituloAutocompletado: false,
             habilidadesTecnicas: config.habilidadesTecnicas || '',
             habilidadesBlandas: config.habilidadesBlandas || '',
             iniciales: config.iniciales || { tecnicas: '', blandas: '' },
@@ -435,14 +473,16 @@
             },
 
             procesarRespuesta(datos) {
-                const { texto, perfil } = this.interpretarRespuesta(datos);
+                const { texto, perfil, titulo } = this.interpretarRespuesta(datos);
+
+                this.aplicarTituloSugerido(titulo);
 
                 if (texto !== '') {
                     this.mensajes.push({ rol: 'agente', texto });
                 }
 
                 if (!perfil) {
-                    if (texto === '') {
+                    if (texto === '' && titulo === '') {
                         this.mensajes.push({
                             rol: 'agente',
                             texto: 'No recibí una respuesta válida del asistente. ¿Puedes darme más detalles?',
@@ -468,6 +508,69 @@
                 });
             },
 
+            extraerTitulo(objeto) {
+                if (!objeto || typeof objeto !== 'object' || Array.isArray(objeto)) {
+                    return '';
+                }
+
+                return this.normalizarTitulo(objeto.titulo ?? objeto.title);
+            },
+
+            normalizarTitulo(valor) {
+                if (typeof valor !== 'string') {
+                    return '';
+                }
+
+                let titulo = valor.replace(/\s+/g, ' ').trim();
+
+                if (titulo.length > 60) {
+                    titulo = titulo.slice(0, 60).trim();
+
+                    const ultimoEspacio = titulo.lastIndexOf(' ');
+
+                    if (ultimoEspacio >= 20) {
+                        titulo = titulo.slice(0, ultimoEspacio).trim();
+                    }
+                }
+
+                return titulo;
+            },
+
+            aplicarTituloSugerido(valor) {
+                const titulo = this.normalizarTitulo(valor);
+
+                if (titulo === '') {
+                    return;
+                }
+
+                if (this.titulo.trim() === '') {
+                    this.titulo = titulo;
+                    this.tituloSugerido = '';
+                    this.tituloAutocompletado = true;
+
+                    return;
+                }
+
+                if (this.titulo.trim() === titulo) {
+                    this.tituloSugerido = '';
+                    this.tituloAutocompletado = false;
+
+                    return;
+                }
+
+                this.tituloSugerido = titulo;
+            },
+
+            usarTituloSugerido() {
+                if (this.tituloSugerido === '') {
+                    return;
+                }
+
+                this.titulo = this.tituloSugerido;
+                this.tituloSugerido = '';
+                this.tituloAutocompletado = false;
+            },
+
             interpretarRespuesta(datos) {
                 const perfilDirecto = this.normalizarPerfil(datos);
 
@@ -478,14 +581,22 @@
                         texto = this.interpretarSalida(datos.output).texto;
                     }
 
-                    return { texto, perfil: perfilDirecto };
+                    return {
+                        texto,
+                        perfil: perfilDirecto,
+                        titulo: this.extraerTitulo(datos) || this.extraerTitulo(perfilDirecto),
+                    };
                 }
 
                 if (datos.output && typeof datos.output === 'object') {
                     const perfilSalida = this.normalizarPerfil(datos.output);
 
                     if (perfilSalida) {
-                        return { texto: this.textoDePerfil(perfilSalida), perfil: perfilSalida };
+                        return {
+                            texto: this.textoDePerfil(perfilSalida),
+                            perfil: perfilSalida,
+                            titulo: this.extraerTitulo(datos.output) || this.extraerTitulo(perfilSalida),
+                        };
                     }
                 }
 
@@ -494,21 +605,38 @@
                     ?? datos.message
                     ?? datos.text
                     ?? (typeof datos.output === 'string' ? datos.output : null);
+                const titulo = this.extraerTitulo(datos)
+                    || (datos.output && typeof datos.output === 'object' ? this.extraerTitulo(datos.output) : '');
 
                 if (typeof mensaje === 'string') {
-                    return this.interpretarSalida(mensaje);
+                    const salida = this.interpretarSalida(mensaje);
+
+                    return {
+                        texto: salida.texto,
+                        perfil: salida.perfil,
+                        titulo: titulo || salida.titulo || (salida.perfil ? this.extraerTitulo(salida.perfil) : ''),
+                    };
                 }
 
                 if (mensaje !== null && mensaje !== undefined) {
-                    return { texto: String(mensaje), perfil: null };
+                    return {
+                        texto: String(mensaje),
+                        perfil: null,
+                        titulo,
+                    };
                 }
 
-                return { texto: '', perfil: null };
+                return {
+                    texto: '',
+                    perfil: null,
+                    titulo,
+                };
             },
 
             interpretarSalida(texto) {
                 const limpio = String(texto).trim();
                 const candidatos = [];
+                let tituloEncontrado = '';
 
                 for (const coincidencia of limpio.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi)) {
                     candidatos.push(coincidencia[1].trim());
@@ -533,23 +661,33 @@
                             continue;
                         }
 
+                        const titulo = this.extraerTitulo(objeto);
+
+                        if (titulo !== '') {
+                            tituloEncontrado = titulo;
+                        }
+
                         const perfil = this.normalizarPerfil(objeto);
 
                         if (perfil) {
-                            return { texto: this.textoDePerfil(perfil), perfil };
+                            return {
+                                texto: this.textoDePerfil(perfil),
+                                perfil,
+                                titulo: titulo || this.extraerTitulo(perfil),
+                            };
                         }
 
                         const mensaje = objeto.mensaje ?? objeto.respuesta ?? objeto.message ?? objeto.text;
 
                         if (typeof mensaje === 'string' && mensaje.trim() !== '') {
-                            return { texto: mensaje, perfil: null };
+                            return { texto: mensaje, perfil: null, titulo };
                         }
                     } catch (errorJson) {
                         // El texto no es JSON; se sigue evaluando como mensaje normal.
                     }
                 }
 
-                return { texto, perfil: null };
+                return { texto, perfil: null, titulo: tituloEncontrado };
             },
 
             normalizarPerfil(objeto) {
@@ -624,6 +762,8 @@
                 this.borrador = '';
                 this.error = null;
                 this.completado = false;
+                this.tituloSugerido = '';
+                this.tituloAutocompletado = false;
                 this.habilidadesTecnicas = this.iniciales.tecnicas;
                 this.habilidadesBlandas = this.iniciales.blandas;
                 this.desplazar();

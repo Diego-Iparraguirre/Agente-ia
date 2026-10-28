@@ -81,7 +81,7 @@ Todas las vistas administrativas heredan el fondo blanco puro (`bg-white`) del `
 3. **`x-button`**: Botón parametrizable mediante `variant` (`primary`, `secondary`, `success`, `danger`).
 4. **`x-badge`**: Etiqueta para estados con variantes semánticas (`pending`, `success`, `info`, `danger`).
 5. **`x-table`**: Estructura base para tablas con las clases de cabecera y fila ya integradas.
-6. **`x-confirm-modal`**: Modal de confirmación con formulario integrado para acciones `POST`, `PUT`, `PATCH`, `DELETE` o `GET`.
+6. **`x-confirm-modal`**: Modal de confirmación con formulario integrado para acciones `POST`, `PUT`, `PATCH`, `DELETE` o `GET`, con soporte para campos adicionales mediante el slot `body`.
 7. **`x-notification`**: Notificaciones flash institucionales para mensajes de éxito, error y advertencia.
 
 ## 5. Bloques de Diálogo y Notificaciones
@@ -95,14 +95,15 @@ Para mantener la estética corporativa y no utilizar ventanas emergentes nativas
   - Icono circular según la acción: ámbar para confirmación general, verde para éxito y rojo para eliminación.
   - Título en negrita (`text-lg font-semibold text-stone-900`).
   - Mensaje descriptivo con texto secundario (`text-sm text-stone-600 mt-2`).
+  - Cuerpo opcional mediante el slot `body`, renderizado dentro del formulario. Se usa para campos adicionales como contraseñas y sus errores de validación.
   - Contenedor de botones alineado a la derecha (`mt-6 flex justify-end gap-3`):
     - Botón **Cancelar**: Estilo secundario (`variant="secondary"`).
     - Botón **Confirmar**: Estilo según la acción (`variant="success"` para aprobar/firmar o `variant="danger"` para eliminar).
-- **Control de estado:** Gestionado mediante Alpine.js (`x-data`, `x-show`, `x-on:keydown.escape.window`).
+- **Control de estado:** Gestionado mediante Alpine.js (`x-data`, `x-show`, `x-on:keydown.escape.window`). La prop `open` permite que el modal se muestre abierto al renderizar la página, por ejemplo para reabrir automáticamente el formulario tras un error de validación.
 - **Comportamiento:**
   - El modal se teletransporta al `body` con `x-teleport="body"` para evitar recortes en tablas o contenedores con `overflow`.
-  - Se cierra con `Escape`, al hacer clic en el backdrop o con el botón Cancelar.
-  - Al abrirse, bloquea el scroll del documento y enfoca el botón Cancelar para evitar confirmaciones accidentales.
+  - Se cierra con `Escape`, al hacer clic en el backdrop o con el botón Cancelar; al cerrarse, limpia los campos del formulario mediante `form.reset()`.
+  - Al abrirse, bloquea el scroll del documento y enfoca el campo marcado con `x-ref="passwordInput"` si existe; en su defecto, enfoca el botón Cancelar para evitar confirmaciones accidentales.
   - El slot del componente es el contenido del botón disparador. Si está vacío, se usa `confirm-label`.
 
 **Props disponibles:**
@@ -118,6 +119,9 @@ Para mantener la estética corporativa y no utilizar ventanas emergentes nativas
 | `method` | `POST` | Método HTTP: `POST`, `PUT`, `PATCH`, `DELETE` o `GET`. |
 | `trigger-variant` | Igual a `variant` | Variante visual del botón disparador. |
 | `trigger-size` | `md` | Tamaño del botón disparador: `sm` o `md`. |
+| `open` | `false` | Abre el modal al renderizar; útil para reabrir tras errores de validación. |
+
+El slot `body` se renderiza dentro del `<form>` del modal, por lo que los campos adicionales se envían junto con la acción confirmada.
 
 **Ejemplo de eliminación:**
 
@@ -135,19 +139,41 @@ Para mantener la estética corporativa y no utilizar ventanas emergentes nativas
 </x-confirm-modal>
 ```
 
-**Ejemplo de aprobación y firma:**
+**Ejemplo de aprobación y firma con contraseña:**
 
 ```blade
 <x-confirm-modal
-    title="Aprobar y firmar"
-    description="¿Aprobar y firmar este requerimiento? Después de firmarlo no podrá editarse ni eliminarse."
-    confirm-label="Aprobar y firmar"
+    title="Confirmación de firma digital"
+    description="Al firmar este requerimiento se generará el sello digital SHA-256 y no podrá volver a ser editado. Ingresa tu contraseña para autorizar la operación."
+    confirm-label="Confirmar y firmar"
     variant="success"
     :action="route('requerimientos.aprobar', $requerimiento)"
 >
+    <x-slot name="body">
+        <input type="hidden" name="requerimiento_id" value="{{ $requerimiento->id }}">
+        <div>
+            <label for="password-{{ $requerimiento->id }}" class="mb-1 block text-xs font-semibold uppercase tracking-wider text-stone-700">
+                Contraseña actual
+            </label>
+            <input
+                id="password-{{ $requerimiento->id }}"
+                name="password"
+                type="password"
+                required
+                placeholder="Ingresa tu contraseña actual"
+                autocomplete="current-password"
+                x-ref="passwordInput"
+                class="block w-full rounded-lg border-stone-300 bg-white py-2 px-3 text-sm text-stone-900 placeholder:text-stone-400 shadow-sm focus:border-amber-900 focus:ring-amber-900"
+            >
+            <x-input-error :messages="$errors->get('password')" class="mt-1" />
+        </div>
+    </x-slot>
+
     Aprobar y firmar
 </x-confirm-modal>
 ```
+
+La acción del controlador debe validar `password` con `required|current_password` y responder con el error `Contraseña incorrecta` cuando la contraseña no coincida.
 
 ### B. Mensajes y Alertas Flash (`x-notification`)
 - **Ubicación:** Contenedor flotante en la esquina superior derecha (`fixed top-6 right-6 z-50`), con apilado vertical para varios mensajes.
@@ -181,4 +207,5 @@ return redirect()
 ### C. Regla de Interacción
 - No usar `alert()` ni `confirm()` nativos del navegador en vistas administrativas.
 - Toda confirmación destructiva o irreversible debe resolverse con `x-confirm-modal`.
+- Las acciones que requieren reautenticación deben incluir un campo `password` en el slot `body` y validarse en el backend con `required|current_password`.
 - Todo resultado de guardado, actualización, eliminación o firma debe comunicarse mediante `x-notification`.
