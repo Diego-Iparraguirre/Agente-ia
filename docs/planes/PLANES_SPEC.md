@@ -1,0 +1,91 @@
+# Especificación Funcional: Módulo de Planes y Pagos
+
+## 1. Propósito y Alcance
+Administrar el plan de la organización y simular su pago. El plan determina si los **agentes de IA** están disponibles:
+
+| Plan | Precio | Agentes de IA |
+| --- | --- | --- |
+| Gratuito | S/ 0.00 | No |
+| Premium | S/ 49.90 (pago único, sin vencimiento) | Sí |
+
+- **Suscripción global:** existe una única suscripción vigente para toda la organización. Si es Premium, todos los usuarios (admin y reclutadores) acceden a los agentes. Sin suscripción, la organización está en Gratuito.
+- **Pago simulado (prototipo académico):** no hay pasarela real (ni Stripe, ni Culqi, ni validaciones bancarias). Al confirmar, el sistema activa el plan directamente en la base de datos.
+- **Solo el rol `admin`** (`User::puedeGestionarPlan()`) contrata Premium o vuelve a Gratuito. Los reclutadores ven el plan actual y un aviso para solicitar la mejora.
+
+## 2. Funciones bloqueadas en el plan gratuito
+| Función | Ruta protegida (middleware `agentes`) | Interfaz |
+| --- | --- | --- |
+| Asistente de perfil (chat n8n) | `POST /requerimientos/asistente` (`requerimientos.asistente`) | El panel del asistente muestra `planes.partials.bloqueo-premium`. |
+| Subida de CV con extracción IA | `POST /postulaciones/{requerimiento}/cv` (`postulaciones.cv.store`) | "Subir CV" se reemplaza por el bloqueo compacto. Los CV existentes siguen descargables. |
+| Escaneo de LinkedIn (n8n + Tavily) | `POST /postulaciones/{requerimiento}/linkedin/escanear` (`postulaciones.linkedin.escanear`) | "Escanear candidatos" se reemplaza por el bloqueo compacto. |
+
+- `App\Http\Middleware\AsegurarAgentesDisponibles` (alias `agentes` en `bootstrap/app.php`): para peticiones JSON responde 403 con `{message}`; para el resto redirige atrás con el aviso `warning` "Esta función usa agentes de IA y requiere el plan Premium.".
+- `EscanearLinkedinJob` vuelve a comprobar el plan al ejecutarse: si la organización pasó a Gratuito mientras el escaneo estaba en cola, lo cierra como `fallido` sin llamar a n8n.
+- **Proxy del asistente:** el navegador ya no llama a n8n directamente; `RequerimientoController::asistente` reenvía `{action, sessionId, chatInput}` al webhook (`N8N_REQUERIMIENTOS_WEBHOOK_URL`) y devuelve su respuesta tal cual. La URL de n8n deja de exponerse en el HTML.
+- Las rutas de consulta y cancelación del escaneo no se bloquean.
+
+## 3. Esquema de Base de Datos
+- **`plan`:** `id`, `nombre_plan` varchar(50), `precio` decimal(10,2), `permite_agentes` boolean. Gratuito y Premium se siembran en la migración `2026_11_01_100000_seed_planes.php` y en `PlanSeeder`.
+- **`suscripcion`:** `id`, `fk_user` (admin que la contrató), `fk_plan`, `estado` boolean (vigente), `timestamps`. La vigente es la última con `estado = true` (`Suscripcion::vigente()`); al cambiar de plan, las anteriores pasan a `estado = false` (historial).
+- **`pago`:** `id`, `fk_suscripcion`, `monto`, `metodo` (`yape`, `plin`, `tarjeta`), `telefono_yape` (celular en Yape/Plin), `transaccion_id` único (`SIM-XXXXXXXXXXXX`), `referencia` varchar(40) nullable (migración `2026_11_01_100100`), `estado` boolean (aprobado), `timestamps`.
+  - **Nunca** se guarda el número de tarjeta, el titular ni el CVV: solo `referencia` enmascarada (`Visa •••• 4242`, `Yape •••• 678 · Op. 123456`).
+
+## 4. Lógica
+- `App\Services\Plan\PlanOrganizacion` (registrado como `scoped`, una instancia por petición o job):
+  - `planActual()`: plan vigente o Gratuito.
+  - `permiteAgentes()`.
+  - `activarPlan(Plan, User $admin, array $datosPago)`: en transacción desactiva las suscripciones previas, crea la suscripción y el `Pago` aprobado.
+  - `volverAGratuito(User $admin)`.
+- Helpers de `User`:
+  - `tieneAgentes()`: delega en el servicio; igual para todos los usuarios.
+  - `puedeGestionarPlan()`: solo admin.
+- No comparar nombres de plan en vistas ni controladores: usar `tieneAgentes()` y los métodos de `Plan` (`esGratuito()`, `permiteAgentes()`, `precioFormateado()`).
+
+## 5. Vistas (`resources/views/planes/`)
+- **`index.blade.php`:**
+  - Encabezado con el plan actual.
+  - Tarjetas de Gratuito y Premium: precio, funciones con ✓ o candado, badge "Plan actual" / "Recomendado".
+  - Acción "Mejorar a Premium" (admin) o aviso para el reclutador.
+  - "Volver al plan gratuito" con `x-confirm-modal` danger.
+  - Historial de pagos (`x-table`, solo admin).
+- **`pago.blade.php`:**
+  - Banner "Pago simulado".
+  - Resumen del pedido (`x-card`).
+  - Pestañas Alpine **Yape · Plin · Tarjeta de prueba**:
+    - **Yape / Plin:** QR ficticio en SVG base64 con `SimpleSoftwareIO\QrCode`, celular y código de operación, con el botón "Generar código de prueba".
+    - **Tarjeta:** formulario con el botón "Usar tarjeta de prueba" (`4242 4242 4242 4242`).
+  - "Confirmar pago" muestra "Procesando pago…" durante 1,2 s simulados y redirige a `/planes` con `success`.
+- **`partials/bloqueo-premium.blade.php`:** estado bloqueado reutilizable.
+  - Parámetros: `funcion`, `descripcion` y `compacto` (variante en línea para cabeceras de pestañas).
+  - Muestra "Ver planes" / "Mejorar plan" al admin y, al reclutador, un aviso para pedir la mejora.
+- **Sidebar:** badge del plan de la organización sobre los datos del usuario, con enlace a `/planes`.
+
+## 6. Rutas (`routes/planes.php`, grupo `auth`)
+| Método | Ruta | Nombre | Propósito |
+| --- | --- | --- | --- |
+| GET | `/planes` | `planes.index` | Planes, plan actual e historial de pagos. |
+| POST | `/planes/gratuito` | `planes.gratuito` | Vuelve la organización al plan gratuito (admin). |
+| GET | `/planes/{plan}/pago` | `planes.pago` | Checkout simulado (admin; no aplica a Gratuito ni al plan actual). |
+| POST | `/planes/{plan}/pago` | `planes.pago.confirmar` | Valida y confirma el pago simulado; activa el plan. |
+
+## 7. Validación del pago (`ConfirmarPagoRequest`)
+- `metodo`: `yape`, `plin` o `tarjeta`.
+- **Yape / Plin:** `celular` de 9 dígitos que empieza con 9 y `codigo_operacion` de 6 a 8 dígitos.
+- **Tarjeta:** `numero_tarjeta` de 16 dígitos, `nombre_titular`, `vencimiento` MM/AA no vencido y `cvv` de 3 dígitos.
+- Solo se valida el formato; no hay verificación bancaria.
+
+## 8. Pruebas
+- `tests/Feature/Plan/PlanTest.php`:
+  - Plan inicial Gratuito.
+  - Bloqueo de agentes para todos los usuarios.
+  - Pago con Yape que habilita los agentes para la organización.
+  - El pago con tarjeta solo guarda la referencia enmascarada.
+  - Validaciones.
+  - Autorización solo admin.
+  - No se puede pagar el plan actual ni el gratuito.
+  - Volver a Gratuito.
+  - Proxy del asistente.
+  - Job de LinkedIn tras bajar de plan.
+  - Badge del sidebar.
+- `tests/Unit/Plan/PlanTest.php`: helpers de `Plan` y `Pago`.
+- `tests/Concerns/ConPlanPremium.php`: trait `activarPlanPremium()` para los tests que ejercitan agentes (por ejemplo, `PostulacionTest`).

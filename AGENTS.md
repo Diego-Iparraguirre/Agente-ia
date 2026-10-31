@@ -34,6 +34,8 @@ Todo módulo nuevo debe seguir exactamente este estándar. No se deben crear car
 
 El módulo de Requerimientos ya usa este esquema de forma parcial: requests en `app/Http/Requests/Requerimiento/`, controlador `RequerimientoController`, vistas en `resources/views/requerimientos/` con `partials/` y rutas en `routes/requerimientos.php`. Como deuda técnica, su test principal está en `tests/Feature/RequerimientoModuleTest.php` y debe migrarse a `tests/Feature/Requerimiento/`; los nuevos tests del módulo deben crearse ya en la carpeta correspondiente.
 
+El módulo de Planes sigue el estándar completo: `app/Http/Controllers/Plan/PlanController.php`, `app/Http/Requests/Plan/`, `app/Services/Plan/PlanOrganizacion.php`, vistas en `resources/views/planes/` con `partials/`, rutas en `routes/planes.php` y pruebas en `tests/Feature/Plan/` y `tests/Unit/Plan/`.
+
 El módulo de Empleados sigue el estándar completo: requests en `app/Http/Requests/Empleado/`, controlador en `app/Http/Controllers/Empleado/EmpleadoController.php`, vistas en `resources/views/empleados/` con `partials/`, rutas en `routes/empleados.php` y pruebas en `tests/Feature/Empleado/` y `tests/Unit/Empleado/`.
 
 ## Estado Actual del Sistema
@@ -49,7 +51,7 @@ El módulo de Empleados sigue el estándar completo: requests en `app/Http/Reque
 - **Descarga protegida:** `GET /requerimientos/{requerimiento}/descargar-pdf` entrega el PDF oficial solo si el requerimiento está firmado y el archivo existe.
 - **Verificación pública:** `GET /verificar/{hash}` permite auditoría externa sin autenticación, mostrando los datos inmutables o una alerta si el hash no existe.
 - **Suite de pruebas automatizadas:** pruebas unitarias base y de integración/feature para autenticación, perfil y flujo completo de requerimientos, incluyendo firma, PDF, descarga y verificación pública. También cubre los roles de usuario (`tests/Unit/Auth/UserRoleTest.php`), el valor por defecto de `empleado.activo` (`tests/Unit/Empleado/EmpleadoTest.php`), el CRUD de empleados con filtros, JSON de habilidades y baja lógica (`tests/Feature/Empleado/EmpleadoTest.php`), la confirmación de contraseña para la firma de requerimientos (`tests/Feature/Requerimiento/FirmaPasswordTest.php`) y el pipeline de postulaciones, coincidencia de internos, límite de vacantes y acta firmada (`tests/Feature/Postulacion/PostulacionTest.php`).
-- **Planes y pagos:** tablas y modelos base (`Plan`, `Suscripcion`, `Pago`) con campos para Yape; el flujo funcional de suscripción y pago aún no está implementado.
+- **Planes y pagos:** planes Gratuito (sin agentes) y Premium (S/ 49.90, pago único con agentes de IA). La suscripción es global a la organización y solo el admin la contrata mediante un pago simulado (Yape, Plin o tarjeta de prueba; sin pasarela real). En el plan gratuito quedan bloqueados el asistente de perfil, la subida de CV y el escaneo de LinkedIn. Especificación: `docs/planes/PLANES_SPEC.md`.
 - **Postulaciones y reclutamiento:** directorio de requerimientos con filtros por estado, pipeline por origen (Internos, CV y LinkedIn), cálculo de coincidencia de habilidades internas, panel consolidado de evaluados con refresco dinámico, contratación con control de vacantes, cierre del requerimiento y acta PDF institucional con hash SHA-256, QR público y reautenticación por contraseña. Los webhooks de n8n se configuran en `N8N_POSTULACIONES_CV_WEBHOOK_URL` y `N8N_POSTULACIONES_LINKEDIN_WEBHOOK_URL`.
 
 ## Modelos y Tablas
@@ -100,6 +102,14 @@ El módulo de Empleados sigue el estándar completo: requests en `app/Http/Reque
 - Toda funcionalidad nueva debe incluir o actualizar sus pruebas en `tests/Feature/[Modulo]/` y `tests/Unit/[Modulo]/` según corresponda.
 - Mantener actualizada la documentación `docs/[modulo]/[MODULO]_SPEC.md` cuando cambien reglas de negocio, esquema de datos o flujos.
 - Código limpio y sin dependencias no solicitadas.
+
+## Reglas de Planes y Agentes de IA
+- Toda funcionalidad que use un agente de IA (n8n, LLM, Tavily) debe protegerse con el middleware `agentes` en su ruta y mostrar `planes.partials.bloqueo-premium` en la interfaz cuando `auth()->user()->tieneAgentes()` sea falso.
+- Consultar el plan solo mediante `User::tieneAgentes()`, `User::puedeGestionarPlan()` o `App\Services\Plan\PlanOrganizacion`; no comparar nombres de plan directamente.
+- Los jobs de agentes deben volver a comprobar el plan al ejecutarse.
+- El navegador nunca llama a n8n directamente: usar un endpoint proxy de Laravel (por ejemplo, `requerimientos.asistente`).
+- Los pagos son simulados: nunca guardar números de tarjeta, titulares ni CVV; solo una `referencia` enmascarada.
+- En los tests que ejercitan agentes, usar el trait `Tests\Concerns\ConPlanPremium`.
 
 ## Validación Antes de Cerrar un Cambio
 - Ejecutar `php artisan test`.

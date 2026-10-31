@@ -82,7 +82,8 @@ Todas las vistas administrativas heredan el fondo blanco puro (`bg-white`) del `
 4. **`x-badge`**: Etiqueta para estados con variantes semánticas (`pending`, `success`, `info`, `danger`).
 5. **`x-table`**: Estructura base para tablas con las clases de cabecera y fila ya integradas.
 6. **`x-confirm-modal`**: Modal de confirmación con formulario integrado para acciones `POST`, `PUT`, `PATCH`, `DELETE` o `GET`, con soporte para campos adicionales mediante el slot `body`.
-7. **`x-notification`**: Notificaciones flash institucionales para mensajes de éxito, error y advertencia.
+7. **`x-notification`**: Notificaciones flash institucionales para mensajes de éxito, error y advertencia. También admite avisos desde JavaScript con el evento `notificar` (`window.dispatchEvent(new CustomEvent('notificar', { detail: { tipo, mensaje } }))`).
+8. **`planes.partials.bloqueo-premium`** (parcial): estado bloqueado de funciones con agentes de IA en el plan gratuito. Variante completa (icono de candado, título, descripción, badge `Premium` y botón "Ver planes" solo para admin) y variante `compacto` para cabeceras de pestañas.
 
 ## 5. Bloques de Diálogo y Notificaciones
 

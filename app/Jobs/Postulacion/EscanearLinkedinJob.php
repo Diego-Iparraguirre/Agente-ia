@@ -2,11 +2,13 @@
 
 namespace App\Jobs\Postulacion;
 
+use App\Http\Middleware\AsegurarAgentesDisponibles;
 use App\Models\EscaneoLinkedin;
 use App\Models\OrigenCandidato;
 use App\Models\Persona;
 use App\Models\Postulacion;
 use App\Models\Requerimiento;
+use App\Services\Plan\PlanOrganizacion;
 use App\Services\Postulacion\NormalizadorCandidatos;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -80,6 +82,13 @@ class EscanearLinkedinJob implements ShouldQueue
         $escaneo->refresh();
 
         $requerimiento = $escaneo->requerimiento;
+
+        // The organization may have downgraded to the Free plan while the scan was queued.
+        if (! app(PlanOrganizacion::class)->permiteAgentes()) {
+            $escaneo->finalizar(EscaneoLinkedin::FALLIDO, AsegurarAgentesDisponibles::MENSAJE);
+
+            return;
+        }
 
         // The requirement may have been completed while the scan was queued.
         if ($aviso = $requerimiento->avisoPipelineCerrado()) {

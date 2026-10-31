@@ -20,10 +20,12 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use Tests\Concerns\ConPlanPremium;
 use Tests\TestCase;
 
 class PostulacionTest extends TestCase
 {
+    use ConPlanPremium;
     use RefreshDatabase;
 
     private User $user;
@@ -47,6 +49,9 @@ class PostulacionTest extends TestCase
 
         $this->user = User::factory()->reclutador()->create();
         $this->actingAs($this->user);
+
+        // Pipeline tests exercise the AI agents (CV extraction and LinkedIn scan).
+        $this->activarPlanPremium();
 
         $this->rol = Rol::create(['nombre_rol' => 'Reclutador']);
         $this->departamento = Departamento::create(['nombre_departamento' => 'Tecnología']);

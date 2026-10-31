@@ -2,10 +2,15 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
+/**
+ * The subscription is global to the organization: the active one applies to
+ * every user. `fk_user` records the administrator who contracted it.
+ */
 class Suscripcion extends Model
 {
     protected $table = 'suscripcion';
@@ -33,5 +38,18 @@ class Suscripcion extends Model
     public function pagos(): HasMany
     {
         return $this->hasMany(Pago::class, 'fk_suscripcion');
+    }
+
+    public function scopeActivas(Builder $query): Builder
+    {
+        return $query->where('estado', true);
+    }
+
+    /**
+     * Active subscription of the organization (the latest active one), if any.
+     */
+    public static function vigente(): ?self
+    {
+        return self::query()->activas()->with('plan')->latest('id')->first();
     }
 }

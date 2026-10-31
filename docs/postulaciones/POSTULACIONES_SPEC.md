@@ -80,14 +80,16 @@ Administrar el proceso de captación y evaluación de candidatos por requerimien
    - Tabla: Nombre y apellidos (enlazado al perfil del empleado), Celular y Correo (correo debajo del celular en texto secundario), Badge de % de Coincidencia y detalle de habilidades coincidentes.
    - Acciones: Botón "Ver perfil" (redirige al perfil del empleado con contexto `from=postulaciones` y `requerimiento`) y Botón "Avanzar" (crea la postulación en estado `evaluado` con `fk_origen = Interno`).
 
-2. **Pestaña 2 - Currículums Vitae (CV):**
+2. **Pestaña 2 - Currículums Vitae (CV) (función Premium):**
+   - En el plan gratuito "Subir CV" se reemplaza por el bloqueo Premium y la ruta `postulaciones.cv.store` está protegida por el middleware `agentes`; los CV ya cargados siguen descargables. Ver `docs/planes/PLANES_SPEC.md`.
    - Botón superior "Subir CV" con modal interactivo Alpine.js que solo solicita el archivo PDF (`accept="application/pdf"`, máximo 10 MB) y muestra el estado de carga "Procesando..." mientras se envía.
    - La subida almacena el archivo en el disco privado `local` (`storage/app/private/curriculums`) y lo envía al webhook de n8n como archivo multipart en el campo `data`, junto con `requerimiento_id`, `titulo` y `habilidades_tecnicas`.
    - El backend procesa el resultado del LLM e inserta en `persona` y `postulacion` (`estado = 'inicial'`). No hay captura manual de datos de contacto en el modal.
    - Tabla de postulantes CV: Candidato (nombre enlazado a `empleados.persona.show` con contexto de postulaciones), Contacto, Enlace al documento `doc_solicitud`, Acciones: Botón "Ver perfil" y botón alternable "Avanzar" / "Degradar".
    - El documento se descarga mediante la ruta autenticada `GET /postulaciones/candidatos/{postulacion}/descargar-cv`; el archivo no es accesible desde `/storage`. Los CV heredados del disco `public` siguen descargables como respaldo.
 
-3. **Pestaña 3 - LinkedIn (escaneo en segundo plano):**
+3. **Pestaña 3 - LinkedIn (escaneo en segundo plano, función Premium):**
+   - En el plan gratuito el botón de escaneo se reemplaza por el bloqueo Premium y `postulaciones.linkedin.escanear` está protegida por el middleware `agentes`; el job también verifica el plan al ejecutarse.
    - "Iniciar escaneo" crea un registro en `escaneo_linkedin` (`en_cola`) y encola `App\Jobs\Postulacion\EscanearLinkedinJob`; la petición vuelve de inmediato a `?tab=linkedin`.
    - Solo puede haber un escaneo activo por requerimiento (bloqueo `lockForUpdate`); los clics repetidos muestran un aviso. Un escaneo sin actividad por más de `EscaneoLinkedin::MINUTOS_EXPIRACION` (10) minutos se considera abandonado y se cierra como `fallido` al iniciar uno nuevo.
    - Mientras está activo: indicador giratorio en la pestaña, panel de progreso con el tiempo transcurrido, botón "Escaneando…" deshabilitado y etiqueta "Escaneando LinkedIn" en la card del directorio. El usuario puede seguir trabajando o navegar: el job continúa en el servidor.

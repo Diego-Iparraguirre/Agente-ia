@@ -271,6 +271,7 @@
                             <p class="mt-0.5 text-sm text-stone-500">Conversa con el agente para definir el puesto.</p>
                         </div>
 
+                        @if ($agentesDisponibles ?? true)
                         <span class="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-stone-500">
                             <span
                                 class="h-2 w-2 rounded-full"
@@ -278,8 +279,12 @@
                             ></span>
                             <span x-text="sinWebhook ? 'Sin configurar' : (completado ? 'Completado' : (cargando ? 'Escribiendo…' : 'En línea'))"></span>
                         </span>
+                        @else
+                            <x-badge variant="pending">Premium</x-badge>
+                        @endif
                     </div>
 
+                    @if ($agentesDisponibles ?? true)
                     <div class="mt-4 flex h-[460px] flex-col">
                         <div x-ref="conversacion" class="flex-1 space-y-3 overflow-y-auto pr-1">
                             <template x-for="(mensaje, indice) in mensajes" :key="indice">
@@ -360,6 +365,14 @@
                             </button>
                         </div>
                     </div>
+                    @else
+                        <div class="mt-4">
+                            @include('planes.partials.bloqueo-premium', [
+                                'funcion' => 'Asistente de perfil con IA',
+                                'descripcion' => 'El agente te ayuda a definir el puesto, sugiere el título y completa las habilidades técnicas y blandas. Está disponible en el plan Premium; mientras tanto puedes completar el formulario manualmente.',
+                            ])
+                        </div>
+                    @endif
                 </div>
             </div>
         </div>
@@ -418,6 +431,8 @@
                             headers: {
                                 'Content-Type': 'application/json',
                                 Accept: 'application/json',
+                                'X-Requested-With': 'XMLHttpRequest',
+                                'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]')?.content ?? '',
                             },
                             body: JSON.stringify({
                                 action: 'sendMessage',
@@ -426,7 +441,7 @@
                             }),
                         });
                     } catch (errorRed) {
-                        throw new Error('No se pudo contactar el webhook de n8n. Verifica que el workflow esté activo y que la URL sea accesible desde el navegador.');
+                        throw new Error('No se pudo contactar al asistente. Verifica tu conexión e intenta nuevamente.');
                     }
 
                     const textoRespuesta = await respuesta.text();
