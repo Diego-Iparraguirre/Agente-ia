@@ -5,12 +5,15 @@ namespace App\Http\Controllers\Postulacion;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Postulacion\GenerarActaRequest;
 use App\Http\Requests\Postulacion\SubirCvRequest;
+use App\Jobs\Postulacion\EscanearLinkedinJob;
 use App\Models\ActaContratacion;
 use App\Models\Empleado;
+use App\Models\EscaneoLinkedin;
 use App\Models\OrigenCandidato;
 use App\Models\Persona;
 use App\Models\Postulacion;
 use App\Models\Requerimiento;
+use App\Services\Postulacion\NormalizadorCandidatos;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
@@ -37,6 +40,8 @@ class PostulacionController extends Controller
      */
     private const DISCO_LEGADO = 'public';
 
+    public function __construct(private readonly NormalizadorCandidatos $normalizador) {}
+
     /**
      * Display the requirements directory for the recruitment pipeline.
      */
@@ -52,6 +57,7 @@ class PostulacionController extends Controller
             ->with(['empleado.persona', 'departamento', 'modalidad'])
             ->withCount('postulaciones')
             ->withCount('postulacionesContratadas')
+            ->withExists(['escaneosLinkedin as escaneo_linkedin_activo' => fn ($query) => $query->activos()])
             ->when($estado !== 'todos', fn ($query) => $query->where('estado', $estado))
             ->orderByDesc('id')
             ->paginate(12)
@@ -91,6 +97,7 @@ class PostulacionController extends Controller
             'internos' => $internos,
             'cvs' => $cvs,
             'linkedin' => $linkedin,
+            'escaneoLinkedin' => $this->ultimoEscaneoLinkedin($requerimiento),
             'tecnicas' => $requerimiento->habilidadesTecnicas(),
             'blandas' => $requerimiento->habilidadesBlandas(),
             ...$panel,
@@ -115,7 +122,7 @@ class PostulacionController extends Controller
      */
     public function avanzarInterno(Requerimiento $requerimiento, Empleado $empleado): RedirectResponse
     {
-        if ($aviso = $this->avisoPipelineCerrado($requerimiento)) {
+        if ($aviso = $requerimiento->avisoPipelineCerrado()) {
             return back()->with('warning', $aviso);
         }
 
@@ -148,7 +155,7 @@ class PostulacionController extends Controller
      */
     public function subirCv(SubirCvRequest $request, Requerimiento $requerimiento): RedirectResponse
     {
-        if ($aviso = $this->avisoPipelineCerrado($requerimiento)) {
+        if ($aviso = $requerimiento->avisoPipelineCerrado()) {
             return back()->with('warning', $aviso);
         }
 
@@ -160,7 +167,7 @@ class PostulacionController extends Controller
         }
 
         try {
-            $candidato = $this->normalizarCandidato(
+            $candidato = $this->normalizador->normalizarCandidato(
                 $this->procesarCvConN8n($requerimiento, $ruta)
             );
 
@@ -212,88 +219,80 @@ class PostulacionController extends Controller
     }
 
     /**
-     * Scan LinkedIn through n8n and register the returned profiles.
+     * Queue a background LinkedIn scan (n8n AI agent + Tavily) for the requirement.
+     * Only one scan can run at a time per requirement.
      */
-    public function escanearLinkedin(Requerimiento $requerimiento): RedirectResponse
+    public function escanearLinkedin(Request $request, Requerimiento $requerimiento): RedirectResponse
     {
-        if ($aviso = $this->avisoPipelineCerrado($requerimiento)) {
-            return back()->with('warning', $aviso);
+        $volver = redirect()->route('postulaciones.show', ['requerimiento' => $requerimiento, 'tab' => 'linkedin']);
+
+        if ($aviso = $requerimiento->avisoPipelineCerrado()) {
+            return $volver->with('warning', $aviso);
         }
 
-        $url = config('services.n8n.postulaciones_linkedin_webhook_url');
-
-        if (! $url) {
-            return back()->with('warning', 'Configura el webhook de n8n para escanear candidatos de LinkedIn.');
+        if (! config('services.n8n.postulaciones_linkedin_webhook_url')) {
+            return $volver->with('warning', 'Configura el webhook de n8n para escanear candidatos de LinkedIn.');
         }
 
-        try {
-            $respuesta = Http::timeout(20)
-                ->acceptJson()
-                ->post($url, [
-                    'requerimiento_id' => $requerimiento->getKey(),
-                    'titulo' => $requerimiento->titulo,
-                    'habilidades_tecnicas' => $requerimiento->habilidadesTecnicas(),
-                    'limite' => 5,
-                ]);
+        $escaneo = DB::transaction(function () use ($request, $requerimiento): ?EscaneoLinkedin {
+            // Serialize requests so double clicks cannot start two scans.
+            Requerimiento::query()->lockForUpdate()->findOrFail($requerimiento->getKey());
 
-            $candidatos = $respuesta->successful()
-                ? $this->extraerListaCandidatos($respuesta->json())
-                : [];
-        } catch (Throwable $excepcion) {
-            report($excepcion);
-
-            return back()->with('error', 'No se pudo conectar con el escáner de LinkedIn.');
-        }
-
-        if (count($candidatos) === 0) {
-            return back()->with('warning', 'El escáner no devolvió candidatos para el perfil solicitado.');
-        }
-
-        $registrados = 0;
-
-        DB::transaction(function () use ($candidatos, $requerimiento, &$registrados): void {
-            $origenId = OrigenCandidato::idPorNombre(OrigenCandidato::LINKEDIN);
-
-            foreach (array_slice($candidatos, 0, 5) as $datos) {
-                $candidato = $this->normalizarCandidato($this->extraerCandidatoDesdeRespuesta($datos));
-
-                if ($candidato['nombres'] === 'desconocido' && $candidato['apellidos'] === 'desconocido' && $candidato['enlace_perfil'] === null) {
-                    continue;
-                }
-
-                if ($candidato['enlace_perfil'] !== null && Postulacion::query()
-                    ->where('fk_requerimiento', $requerimiento->getKey())
-                    ->where('enlace_perfil', $candidato['enlace_perfil'])
-                    ->exists()) {
-                    continue;
-                }
-
-                $persona = Persona::create([
-                    'nombres' => $candidato['nombres'],
-                    'apellidos' => $candidato['apellidos'],
-                    'celular' => $candidato['celular'],
-                    'correo' => $candidato['correo'],
-                    'habilidades' => $candidato['habilidades'],
-                ]);
-
-                Postulacion::create([
-                    'fk_persona' => $persona->getKey(),
-                    'fk_requerimiento' => $requerimiento->getKey(),
-                    'fk_origen' => $origenId,
-                    'enlace_perfil' => $candidato['enlace_perfil'],
-                    'fec_postulacion' => now()->toDateString(),
-                    'estado' => Postulacion::ESTADO_INICIAL,
-                ]);
-
-                $registrados++;
+            if (EscaneoLinkedin::query()->activos()->where('fk_requerimiento', $requerimiento->getKey())->exists()) {
+                return null;
             }
+
+            // Scans left unfinished (for example, without a queue worker) are closed as expired.
+            EscaneoLinkedin::query()
+                ->where('fk_requerimiento', $requerimiento->getKey())
+                ->whereIn('estado', [EscaneoLinkedin::EN_COLA, EscaneoLinkedin::EN_PROCESO])
+                ->get()
+                ->each(fn (EscaneoLinkedin $expirado) => $expirado->finalizar(
+                    EscaneoLinkedin::FALLIDO,
+                    'El escaneo expiró sin completarse.'
+                ));
+
+            return EscaneoLinkedin::create([
+                'fk_requerimiento' => $requerimiento->getKey(),
+                'fk_user' => $request->user()?->getKey(),
+                'estado' => EscaneoLinkedin::EN_COLA,
+            ]);
         });
 
-        if ($registrados === 0) {
-            return back()->with('warning', 'Los perfiles encontrados ya estaban registrados en este requerimiento.');
+        if ($escaneo === null) {
+            return $volver->with('warning', 'Ya hay un escaneo de LinkedIn en curso para este requerimiento. Te avisaremos cuando termine.');
         }
 
-        return back()->with('success', $registrados.' candidato(s) de LinkedIn registrado(s) correctamente.');
+        EscanearLinkedinJob::dispatch($escaneo);
+
+        return $volver->with('success', 'Escaneo de LinkedIn iniciado en segundo plano. Puedes seguir trabajando; te avisaremos cuando termine.');
+    }
+
+    /**
+     * Status of the latest LinkedIn scan, polled by the pipeline view.
+     * When the scan has finished it also returns the refreshed LinkedIn table.
+     */
+    public function estadoEscaneoLinkedin(Requerimiento $requerimiento): JsonResponse
+    {
+        $escaneo = $this->ultimoEscaneoLinkedin($requerimiento);
+
+        $datos = ['escaneo' => $escaneo?->aEstado()];
+
+        if ($escaneo && ! $escaneo->estaActivo()) {
+            $requerimiento->load(['postulaciones.persona', 'postulaciones.origen']);
+            $linkedin = $this->postulacionesPorOrigen($requerimiento->postulaciones, OrigenCandidato::LINKEDIN);
+            $avisoPipeline = $requerimiento->avisoPipelineCerrado();
+
+            $datos['total'] = $linkedin->count();
+            $datos['tabla'] = view('postulaciones.partials.linkedin', [
+                'requerimiento' => $requerimiento,
+                'linkedin' => $linkedin,
+                'pipelineAbierto' => $avisoPipeline === null,
+                'avisoPipeline' => $avisoPipeline,
+            ])->render();
+        }
+
+        return response()->json($datos);
     }
 
     /**
@@ -309,7 +308,7 @@ class PostulacionController extends Controller
                 : back()->with('error', $mensaje);
         }
 
-        if ($aviso = $this->avisoPipelineCerrado($postulacion->requerimiento)) {
+        if ($aviso = $postulacion->requerimiento->avisoPipelineCerrado()) {
             return $request->expectsJson()
                 ? response()->json(['message' => $aviso], 422)
                 : back()->with('warning', $aviso);
@@ -347,7 +346,7 @@ class PostulacionController extends Controller
                 ->lockForUpdate()
                 ->findOrFail($postulacion->fk_requerimiento);
 
-            if ($aviso = $this->avisoPipelineCerrado($requerimiento)) {
+            if ($aviso = $requerimiento->avisoPipelineCerrado()) {
                 return $aviso;
             }
 
@@ -492,16 +491,14 @@ class PostulacionController extends Controller
     }
 
     /**
-     * Warning message when the pipeline is closed for the requirement, or null when it is open.
-     * The pipeline only accepts changes while the requirement is signed and has open vacancies.
+     * Most recent LinkedIn scan of the requirement, if any.
      */
-    private function avisoPipelineCerrado(Requerimiento $requerimiento): ?string
+    private function ultimoEscaneoLinkedin(Requerimiento $requerimiento): ?EscaneoLinkedin
     {
-        return match ($requerimiento->estado) {
-            'firmado' => null,
-            'completo' => 'El requerimiento ya cubrió todas sus vacantes. El proceso de postulación está cerrado.',
-            default => 'El requerimiento aún no está firmado. Debe aprobarse y firmarse antes de registrar postulaciones.',
-        };
+        return EscaneoLinkedin::query()
+            ->where('fk_requerimiento', $requerimiento->getKey())
+            ->latest('id')
+            ->first();
     }
 
     /**
@@ -641,7 +638,7 @@ class PostulacionController extends Controller
 
         $contratados = $evaluados->where('estado', Postulacion::ESTADO_CONTRATADO)->count();
         $vacantesDisponibles = max(0, (int) $requerimiento->cantidad_vacantes - $contratados);
-        $avisoPipeline = $this->avisoPipelineCerrado($requerimiento);
+        $avisoPipeline = $requerimiento->avisoPipelineCerrado();
 
         return [
             'evaluados' => $evaluados,
@@ -703,7 +700,7 @@ class PostulacionController extends Controller
                 'requerimiento_id' => $requerimiento->getKey(),
             ]);
 
-            return $this->extraerCandidatoDesdeRespuesta($respuesta->json());
+            return $this->normalizador->extraerCandidatoDesdeRespuesta($respuesta->json());
         } catch (Throwable $excepcion) {
             Log::error('Excepción al conectar con n8n', [
                 'requerimiento_id' => $requerimiento->getKey(),
@@ -715,147 +712,6 @@ class PostulacionController extends Controller
 
             return [];
         }
-    }
-
-    /**
-     * Normalize any candidate payload coming from the request or n8n.
-     *
-     * @param  array<string, mixed>  $datos
-     * @return array{nombres: string, apellidos: string, celular: ?string, correo: ?string, enlace_perfil: ?string, habilidades: array{tecnicas: list<string>, blandas: list<string>}}
-     */
-    private function normalizarCandidato(array $datos): array
-    {
-        $habilidades = $datos['habilidades'] ?? [];
-
-        $tecnicas = data_get($habilidades, 'tecnicas')
-            ?? $datos['habilidades_tecnicas']
-            ?? [];
-        $blandas = data_get($habilidades, 'blandas')
-            ?? $datos['habilidades_blandas']
-            ?? [];
-
-        $nombres = trim((string) ($datos['nombres'] ?? $datos['nombre'] ?? $datos['name'] ?? ''));
-        $apellidos = trim((string) ($datos['apellidos'] ?? $datos['apellido'] ?? ''));
-
-        return [
-            'nombres' => $nombres !== '' ? $nombres : 'desconocido',
-            'apellidos' => $apellidos !== '' ? $apellidos : 'desconocido',
-            'celular' => $this->textoONulo($datos['celular'] ?? $datos['telefono'] ?? $datos['phone'] ?? null),
-            'correo' => $this->textoONulo($datos['correo'] ?? $datos['email'] ?? null),
-            'enlace_perfil' => $this->textoONulo($datos['enlace_perfil'] ?? $datos['linkedin'] ?? $datos['url'] ?? null),
-            'habilidades' => [
-                'tecnicas' => $this->normalizarHabilidades($tecnicas),
-                'blandas' => $this->normalizarHabilidades($blandas),
-            ],
-        ];
-    }
-
-    /**
-     * Extract one candidate from a potentially wrapped n8n response.
-     *
-     * @return array<string, mixed>
-     */
-    private function extraerCandidatoDesdeRespuesta(mixed $payload): array
-    {
-        if (is_string($payload)) {
-            $decodificado = json_decode($payload, true);
-
-            if (json_last_error() === JSON_ERROR_NONE && is_array($decodificado)) {
-                return $this->extraerCandidatoDesdeRespuesta($decodificado);
-            }
-
-            return [];
-        }
-
-        if (! is_array($payload)) {
-            return [];
-        }
-
-        foreach (['candidato', 'persona', 'data', 'output', 'response', 'resultado'] as $clave) {
-            if (isset($payload[$clave])) {
-                $candidato = $this->extraerCandidatoDesdeRespuesta($payload[$clave]);
-
-                if ($candidato !== []) {
-                    return $candidato;
-                }
-            }
-        }
-
-        if (isset($payload['text']) || isset($payload['output']) || isset($payload['content'])) {
-            return $this->extraerCandidatoDesdeRespuesta($payload['text'] ?? $payload['output'] ?? $payload['content']);
-        }
-
-        return $payload;
-    }
-
-    /**
-     * Extract a bounded list of candidates from an n8n response.
-     *
-     * @return array<int, array<string, mixed>>
-     */
-    private function extraerListaCandidatos(mixed $payload): array
-    {
-        if (is_string($payload)) {
-            $payload = json_decode($payload, true);
-        }
-
-        if (! is_array($payload)) {
-            return [];
-        }
-
-        if (array_is_list($payload)) {
-            return array_values(array_filter($payload, 'is_array'));
-        }
-
-        foreach (['candidatos', 'perfiles', 'data', 'results', 'items', 'output'] as $clave) {
-            if (isset($payload[$clave])) {
-                $lista = $this->extraerListaCandidatos($payload[$clave]);
-
-                if ($lista !== []) {
-                    return $lista;
-                }
-            }
-        }
-
-        return [];
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function normalizarHabilidades(mixed $habilidades): array
-    {
-        if (is_string($habilidades)) {
-            $decodificadas = json_decode($habilidades, true);
-
-            if (json_last_error() === JSON_ERROR_NONE && is_array($decodificadas)) {
-                $habilidades = $decodificadas;
-            } else {
-                $habilidades = explode(',', $habilidades);
-            }
-        }
-
-        if (! is_array($habilidades)) {
-            return [];
-        }
-
-        return collect($habilidades)
-            ->filter(fn (mixed $habilidad): bool => is_string($habilidad) && trim($habilidad) !== '')
-            ->map(fn (string $habilidad): string => trim($habilidad))
-            ->unique()
-            ->values()
-            ->all();
-    }
-
-    private function textoONulo(mixed $valor): ?string
-    {
-        if (! is_scalar($valor)) {
-            return null;
-        }
-
-        $texto = trim((string) $valor);
-
-        return $texto !== '' ? $texto : null;
     }
 
     /**

@@ -45,6 +45,12 @@ Administrar el proceso de captación y evaluación de candidatos por requerimien
    - `ip_origen`: `varchar(45)`, nullable.
    - `timestamps`: fecha y hora de emisión.
 
+5. **`escaneo_linkedin`**:
+   - `id`, `fk_requerimiento` (cascade), `fk_user` (nullable).
+   - `estado`: `enum('en_cola', 'en_proceso', 'completado', 'fallido')`.
+   - `registrados`: cantidad de perfiles registrados; `mensaje`: resultado mostrado al usuario.
+   - `iniciado_at`, `finalizado_at`, `timestamps`.
+
 ---
 
 ## 3. Flujo Visual y Vistas (`resources/views/postulaciones/`)
@@ -81,7 +87,13 @@ Administrar el proceso de captación y evaluación de candidatos por requerimien
    - Tabla de postulantes CV: Candidato (nombre enlazado a `empleados.persona.show` con contexto de postulaciones), Contacto, Enlace al documento `doc_solicitud`, Acciones: Botón "Ver perfil" y botón alternable "Avanzar" / "Degradar".
    - El documento se descarga mediante la ruta autenticada `GET /postulaciones/candidatos/{postulacion}/descargar-cv`; el archivo no es accesible desde `/storage`. Los CV heredados del disco `public` siguen descargables como respaldo.
 
-3. **Pestaña 3 - LinkedIn:**
+3. **Pestaña 3 - LinkedIn (escaneo en segundo plano):**
+   - "Iniciar escaneo" crea un registro en `escaneo_linkedin` (`en_cola`) y encola `App\Jobs\Postulacion\EscanearLinkedinJob`; la petición vuelve de inmediato a `?tab=linkedin`.
+   - Solo puede haber un escaneo activo por requerimiento (bloqueo `lockForUpdate`); los clics repetidos muestran un aviso. Un escaneo sin actividad por más de `EscaneoLinkedin::MINUTOS_EXPIRACION` (10) minutos se considera abandonado y se cierra como `fallido` al iniciar uno nuevo.
+   - Mientras está activo: indicador giratorio en la pestaña, panel de progreso con el tiempo transcurrido, botón "Escaneando…" deshabilitado y etiqueta "Escaneando LinkedIn" en la card del directorio. El usuario puede seguir trabajando o navegar: el job continúa en el servidor.
+   - La vista consulta `GET /postulaciones/{requerimiento}/linkedin/escaneo` cada 4 s. Al terminar, reemplaza la tabla de LinkedIn, actualiza el contador y muestra el resultado con `x-notification` (evento JS `notificar`).
+   - El job no se reintenta automáticamente (`tries = 1`) para no duplicar el consumo de Tavily y del LLM.
+   - **Requiere un worker de colas:** `composer dev` (incluye `queue:listen`) o `php artisan queue:work` junto al servidor. Sin worker el escaneo queda `en_cola` y la vista lo indica después de 20 s.
    - Botón superior "Escanear candidatos en LinkedIn". Dispara petición a n8n pasando habilidades técnicas del requerimiento.
    - n8n consulta la API externa, sintetiza hasta 5 perfiles en un solo llamado a LLM y retorna los datos a Laravel.
    - El backend registra en `persona` y `postulacion` (`fk_origen = LinkedIn`, `enlace_perfil`).
@@ -150,6 +162,7 @@ Administrar el proceso de captación y evaluación de candidatos por requerimien
 | POST | `/postulaciones/{requerimiento}/cv` | `postulaciones.cv.store` | Almacena el CV y crea persona/postulación en una transacción. |
 | GET | `/postulaciones/candidatos/{postulacion}/descargar-cv` | `postulaciones.cv.download` | Descarga autenticada del CV almacenado en el disco privado `local`. |
 | POST | `/postulaciones/{requerimiento}/linkedin/escanear` | `postulaciones.linkedin.escanear` | Solicita a n8n hasta 5 perfiles y los registra. |
+| GET | `/postulaciones/{requerimiento}/linkedin/escaneo` | `postulaciones.linkedin.estado` | Estado JSON del último escaneo; al finalizar incluye la tabla HTML de LinkedIn. |
 | POST/PATCH | `/postulaciones/candidatos/{postulacion}/estado` | `postulaciones.cambiarEstado` | Alterna entre `inicial` y `evaluado`. |
 | POST | `/postulaciones/candidatos/{postulacion}/contratar` | `postulaciones.contratar` | Contrata respetando las vacantes y cierra el requerimiento. |
 | POST | `/postulaciones/{requerimiento}/acta` | `postulaciones.acta` | Solo admin. Valida la contraseña; emite el acta única (PDF + SHA-256) o descarga la existente. |
@@ -158,7 +171,8 @@ Administrar el proceso de captación y evaluación de candidatos por requerimien
 ## 6. Integración con n8n
 
 - `N8N_POSTULACIONES_CV_WEBHOOK_URL`: recibe el CV como archivo multipart en el campo `data` y devuelve los datos del candidato.
-- `N8N_POSTULACIONES_LINKEDIN_WEBHOOK_URL`: recibe el título y las habilidades técnicas del requerimiento y devuelve una lista de hasta 5 candidatos.
+- `N8N_POSTULACIONES_LINKEDIN_WEBHOOK_URL`: recibe el título y las habilidades técnicas del requerimiento y devuelve una lista de hasta 5 candidatos (workflow con AI Agent + Tavily; ruta `postulaciones-linkedin`).
+- `N8N_POSTULACIONES_LINKEDIN_TIMEOUT`: segundos de espera de la respuesta del agente (por defecto 90).
 - Variables declaradas en `.env.example`. Para pruebas manuales con el editor de n8n se puede usar `http://localhost:5678/webhook-test/{ruta}`; en producción, `http://localhost:5678/webhook/{ruta}`.
 - Estructura esperada para CV (JSON plano o envuelto en `candidato`, `persona`, `data`, `output`, `response` o `resultado`):
   ```json
@@ -173,6 +187,11 @@ Administrar el proceso de captación y evaluación de candidatos por requerimien
   ```
 - La extracción de CV depende del webhook de n8n. Si no está configurado o no devuelve datos, el candidato se registra con los valores por defecto (`desconocido`); el escaneo de LinkedIn informa que falta configuración.
 - Los datos devueltos se normalizan antes de persistir; los nombres ausentes se registran como `desconocido`.
+- Normalización tolerante a variantes del LLM:
+  - Nombre: `nombres`/`nombre`/`name`/`nombre_completo`/`full_name`; apellidos: `apellidos`/`apellido`/`last_name`. Si llega solo el nombre completo, se divide con la convención peruana: las dos últimas palabras son apellidos (solo la última si el nombre tiene dos palabras).
+  - Enlace: `enlace_perfil`, `linkedin_url`, `linkedin`, `perfil`, `profile_url` o `url`.
+  - Los textos `"null"`, `"none"`, `"N/A"`, `"-"`, `"sin dato"`, etc. se tratan como vacíos (null).
+  - Los campos no reconocidos (por ejemplo `cargo`) se ignoran.
 - Las pruebas usan `Http::fake()` y `Http::preventStrayRequests()`, por lo que no requieren n8n en ejecución.
 
 ## 7. Reglas de Negocio y Pruebas

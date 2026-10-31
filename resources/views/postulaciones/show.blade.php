@@ -15,6 +15,9 @@
     $modalCvAbierto = $errors->has('cv') || old('tab') === 'cv';
     $actaModalAbierta = $errors->has('password') && old('origen') === 'acta';
 
+    $estadoEscaneo = $escaneoLinkedin?->aEstado();
+    $escaneoActivo = ($estadoEscaneo['activo'] ?? false) === true;
+
     $vacantes = max(0, (int) $requerimiento->cantidad_vacantes);
     $progreso = $vacantes > 0 ? min(100, (int) round(($contratados / $vacantes) * 100)) : 0;
 @endphp
@@ -91,6 +94,75 @@
             cargandoPanel: false,
             errorPanel: false,
             panelUrl: @js(route('postulaciones.evaluados', $requerimiento)),
+            escaneo: @js($estadoEscaneo),
+            escaneoUrl: @js(route('postulaciones.linkedin.estado', $requerimiento)),
+            linkedinTotal: @js($linkedin->count()),
+            segundosEscaneo: 0,
+            sondeo: null,
+            reloj: null,
+            get escaneando() {
+                return this.escaneo?.activo === true;
+            },
+            iniciarSondeo() {
+                if (this.sondeo) {
+                    return;
+                }
+
+                const inicio = this.escaneo?.iniciado ? new Date(this.escaneo.iniciado).getTime() : Date.now();
+                const actualizarReloj = () => this.segundosEscaneo = Math.max(0, Math.round((Date.now() - inicio) / 1000));
+
+                actualizarReloj();
+                this.reloj = setInterval(actualizarReloj, 1000);
+                this.sondeo = setInterval(() => this.consultarEscaneo(), 4000);
+            },
+            detenerSondeo() {
+                clearInterval(this.sondeo);
+                clearInterval(this.reloj);
+                this.sondeo = null;
+                this.reloj = null;
+            },
+            async consultarEscaneo() {
+                try {
+                    const respuesta = await fetch(this.escaneoUrl, {
+                        headers: {
+                            'Accept': 'application/json',
+                            'X-Requested-With': 'XMLHttpRequest',
+                        },
+                    });
+
+                    if (! respuesta.ok) {
+                        return;
+                    }
+
+                    const datos = await respuesta.json();
+                    this.escaneo = datos.escaneo;
+
+                    if (this.escaneando) {
+                        return;
+                    }
+
+                    this.detenerSondeo();
+
+                    if (typeof datos.tabla === 'string') {
+                        this.$refs.tablaLinkedin.innerHTML = datos.tabla;
+                        this.linkedinTotal = datos.total;
+
+                        if (window.Alpine) {
+                            window.Alpine.initTree(this.$refs.tablaLinkedin);
+                        }
+                    }
+
+                    const tipo = this.escaneo?.estado === 'fallido'
+                        ? 'error'
+                        : (this.escaneo?.registrados > 0 ? 'success' : 'warning');
+
+                    window.dispatchEvent(new CustomEvent('notificar', {
+                        detail: { tipo, mensaje: this.escaneo?.mensaje ?? 'El escaneo de LinkedIn finalizó.' },
+                    }));
+                } catch (error) {
+                    // Network hiccup: the next poll will retry.
+                }
+            },
             async refrescarPanel() {
                 this.cargandoPanel = true;
                 this.errorPanel = false;
@@ -119,6 +191,7 @@
                 }
             },
         }"
+        x-init="if (escaneando) iniciarSondeo()"
         x-on:keydown.escape.window="modalCv = false"
     >
         <section class="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
@@ -254,7 +327,13 @@
                             class="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors"
                         >
                             LinkedIn
-                            <span class="rounded-full bg-white/20 px-1.5 text-[11px] font-semibold">{{ $linkedin->count() }}</span>
+                            <span x-show="escaneando" @style(['display: none' => ! $escaneoActivo]) title="Escaneo en curso">
+                                <svg class="h-3.5 w-3.5 animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+                                    </svg>
+                            </span>
+                            <span class="rounded-full bg-white/20 px-1.5 text-[11px] font-semibold" x-text="linkedinTotal">{{ $linkedin->count() }}</span>
                         </button>
                     </nav>
                 </div>
@@ -289,16 +368,26 @@
                                 Busca hasta 5 perfiles compatibles con las habilidades técnicas del requerimiento.
                             </p>
                             @if ($pipelineAbierto)
-                                <x-confirm-modal
-                                    title="Escanear candidatos en LinkedIn"
-                                    description="Se consultarán perfiles compatibles con las habilidades técnicas de este requerimiento. Los perfiles encontrados se registrarán en estado inicial."
-                                    confirm-label="Iniciar escaneo"
-                                    variant="success"
-                                    :action="route('postulaciones.linkedin.escanear', $requerimiento)"
-                                    trigger-size="sm"
-                                >
-                                    Escanear candidatos
-                                </x-confirm-modal>
+                                <x-button variant="success" size="sm" disabled x-show="escaneando" :style="$escaneoActivo ? null : 'display: none'">
+                                    <svg class="h-3.5 w-3.5 animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+                                    </svg>
+                                    Escaneando…
+                                </x-button>
+
+                                <div x-show="! escaneando" @style(['display: none' => $escaneoActivo])>
+                                    <x-confirm-modal
+                                        title="Escanear candidatos en LinkedIn"
+                                        description="Se buscarán hasta 5 perfiles compatibles con las habilidades técnicas de este requerimiento. El escaneo se ejecuta en segundo plano (suele tardar entre 20 y 60 segundos) y puedes seguir trabajando mientras tanto. Los perfiles encontrados se registrarán en estado inicial."
+                                        confirm-label="Iniciar escaneo"
+                                        variant="success"
+                                        :action="route('postulaciones.linkedin.escanear', $requerimiento)"
+                                        trigger-size="sm"
+                                    >
+                                        Escanear candidatos
+                                    </x-confirm-modal>
+                                </div>
                             @else
                                 <x-button variant="success" size="sm" disabled :title="$avisoPipeline">
                                     Escanear candidatos
@@ -306,7 +395,35 @@
                             @endif
                         </div>
 
-                        @include('postulaciones.partials.linkedin')
+                        <div
+                            x-show="escaneando"
+                            @style(['display: none' => ! $escaneoActivo])
+                            class="flex items-start gap-3 border-b border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-900"
+                            role="status"
+                            aria-live="polite"
+                        >
+                            <svg class="mt-0.5 h-5 w-5 shrink-0 animate-spin text-amber-800" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+                            </svg>
+                            <div class="min-w-0 flex-1">
+                                <p class="font-semibold">
+                                    <span x-text="escaneo?.estado === 'en_cola' ? 'Escaneo en cola…' : 'Escaneando LinkedIn…'">Escaneando LinkedIn…</span>
+                                    <span class="ml-1 font-normal text-amber-800" x-text="segundosEscaneo + ' s'"></span>
+                                </p>
+                                <p class="mt-0.5 text-xs text-amber-800">
+                                    El agente está buscando hasta 5 perfiles compatibles; suele tardar entre 20 y 60 segundos.
+                                    Puedes seguir trabajando en otras pestañas o páginas: el escaneo continúa en segundo plano y te avisaremos al terminar.
+                                </p>
+                                <p x-show="escaneo?.estado === 'en_cola' && segundosEscaneo > 20" style="display: none;" class="mt-1 text-xs font-medium text-amber-900">
+                                    El escaneo aún no ha comenzado. Verifica que el procesador de tareas esté activo (<code>composer dev</code> o <code>php artisan queue:work</code>).
+                                </p>
+                            </div>
+                        </div>
+
+                        <div x-ref="tablaLinkedin">
+                            @include('postulaciones.partials.linkedin')
+                        </div>
                     </div>
                 </div>
             </section>

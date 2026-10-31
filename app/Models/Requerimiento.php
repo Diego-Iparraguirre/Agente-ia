@@ -56,6 +56,11 @@ class Requerimiento extends Model
             ->where('estado', Postulacion::ESTADO_CONTRATADO);
     }
 
+    public function escaneosLinkedin(): HasMany
+    {
+        return $this->hasMany(EscaneoLinkedin::class, 'fk_requerimiento');
+    }
+
     public function firmas(): HasMany
     {
         return $this->hasMany(FirmaRequerimiento::class, 'fk_requerimiento');
@@ -81,6 +86,19 @@ class Requerimiento extends Model
     public function estaCompleto(): bool
     {
         return $this->estado === 'completo';
+    }
+
+    /**
+     * Warning message when the recruitment pipeline is closed, or null when it is open.
+     * The pipeline only accepts changes while the requirement is signed and has open vacancies.
+     */
+    public function avisoPipelineCerrado(): ?string
+    {
+        return match ($this->estado) {
+            'firmado' => null,
+            'completo' => 'El requerimiento ya cubrió todas sus vacantes. El proceso de postulación está cerrado.',
+            default => 'El requerimiento aún no está firmado. Debe aprobarse y firmarse antes de registrar postulaciones.',
+        };
     }
 
     /**

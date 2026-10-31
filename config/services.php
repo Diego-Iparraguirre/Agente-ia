@@ -39,6 +39,8 @@ return [
         'requerimientos_webhook_url' => env('N8N_REQUERIMIENTOS_WEBHOOK_URL'),
         'postulaciones_cv_webhook_url' => env('N8N_POSTULACIONES_CV_WEBHOOK_URL'),
         'postulaciones_linkedin_webhook_url' => env('N8N_POSTULACIONES_LINKEDIN_WEBHOOK_URL'),
+        // The AI agent runs several Tavily searches, so it needs more time than a plain webhook.
+        'postulaciones_linkedin_timeout' => (int) env('N8N_POSTULACIONES_LINKEDIN_TIMEOUT', 90),
     ],
 
 ];

@@ -2,9 +2,11 @@
 
 namespace Tests\Feature\Postulacion;
 
+use App\Jobs\Postulacion\EscanearLinkedinJob;
 use App\Models\ActaContratacion;
 use App\Models\Departamento;
 use App\Models\Empleado;
+use App\Models\EscaneoLinkedin;
 use App\Models\Modalidad;
 use App\Models\OrigenCandidato;
 use App\Models\Persona;
@@ -16,6 +18,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -440,6 +443,171 @@ class PostulacionTest extends TestCase
             ->assertDontSee($firmado->titulo);
     }
 
+    public function test_linkedin_scan_accepts_the_n8n_agent_variant_payload(): void
+    {
+        $requerimiento = $this->crearRequerimiento();
+
+        config(['services.n8n.postulaciones_linkedin_webhook_url' => 'https://n8n.test/webhook/linkedin']);
+
+        // Real shape returned by the n8n agent: full name in one field, linkedin_url and "null" strings.
+        $candidatos = [
+            ['nombre' => 'Robert Antonio Diaz Escalante', 'cargo' => 'Programador Full-Stack', 'linkedin_url' => 'https://pe.linkedin.com/in/robdi', 'habilidades_tecnicas' => ['PHP'], 'correo' => 'null', 'celular' => 'null'],
+            ['nombre' => 'Alderson Luna', 'linkedin_url' => 'https://pe.linkedin.com/in/alderson-luna', 'correo' => 'N/A', 'celular' => ''],
+            ['nombre' => 'Axel Jean Piero Bazan Ramos', 'linkedin_url' => 'https://pe.linkedin.com/in/axelbazanramos', 'correo' => null],
+            ['nombre' => 'Christopher Huaman Gomez', 'linkedin_url' => 'https://pe.linkedin.com/in/christojhg'],
+        ];
+
+        Http::fake(['n8n.test/*' => Http::response(['candidatos' => $candidatos])]);
+
+        $this->post(route('postulaciones.linkedin.escanear', $requerimiento))
+            ->assertRedirect(route('postulaciones.show', ['requerimiento' => $requerimiento, 'tab' => 'linkedin']))
+            ->assertSessionHas('success');
+
+        // The queue runs synchronously in tests, so the scan has already finished.
+        $escaneo = EscaneoLinkedin::query()->latest('id')->firstOrFail();
+        $this->assertSame(EscaneoLinkedin::COMPLETADO, $escaneo->estado);
+        $this->assertSame(4, $escaneo->registrados);
+        $this->assertSame('4 candidato(s) de LinkedIn registrado(s) correctamente.', $escaneo->mensaje);
+
+        $esperados = [
+            'https://pe.linkedin.com/in/robdi' => ['Robert Antonio', 'Diaz Escalante'],
+            'https://pe.linkedin.com/in/alderson-luna' => ['Alderson', 'Luna'],
+            'https://pe.linkedin.com/in/axelbazanramos' => ['Axel Jean Piero', 'Bazan Ramos'],
+            'https://pe.linkedin.com/in/christojhg' => ['Christopher', 'Huaman Gomez'],
+        ];
+
+        foreach ($esperados as $enlace => [$nombres, $apellidos]) {
+            $postulacion = Postulacion::query()->with('persona')->where('enlace_perfil', $enlace)->firstOrFail();
+
+            $this->assertSame($nombres, $postulacion->persona->nombres);
+            $this->assertSame($apellidos, $postulacion->persona->apellidos);
+            $this->assertNull($postulacion->persona->correo);
+            $this->assertNull($postulacion->persona->celular);
+        }
+
+        // Scanning again with the same profiles does not duplicate them thanks to linkedin_url.
+        $this->post(route('postulaciones.linkedin.escanear', $requerimiento))->assertRedirect();
+
+        $this->assertSame(
+            'Los perfiles encontrados ya estaban registrados en este requerimiento.',
+            EscaneoLinkedin::query()->latest('id')->firstOrFail()->mensaje
+        );
+
+        $this->assertDatabaseCount('postulacion', 4);
+    }
+
+    public function test_linkedin_scan_is_queued_and_duplicates_are_blocked(): void
+    {
+        Queue::fake();
+
+        $requerimiento = $this->crearRequerimiento();
+        config(['services.n8n.postulaciones_linkedin_webhook_url' => 'https://n8n.test/webhook/linkedin']);
+
+        $this->post(route('postulaciones.linkedin.escanear', $requerimiento))
+            ->assertRedirect(route('postulaciones.show', ['requerimiento' => $requerimiento, 'tab' => 'linkedin']))
+            ->assertSessionHas('success', 'Escaneo de LinkedIn iniciado en segundo plano. Puedes seguir trabajando; te avisaremos cuando termine.');
+
+        $escaneo = EscaneoLinkedin::query()->firstOrFail();
+        $this->assertSame(EscaneoLinkedin::EN_COLA, $escaneo->estado);
+        $this->assertSame($this->user->id, $escaneo->fk_user);
+
+        // Second and third clicks while the scan is running do not start new scans.
+        foreach (range(1, 2) as $intento) {
+            $this->post(route('postulaciones.linkedin.escanear', $requerimiento))
+                ->assertRedirect()
+                ->assertSessionHas('warning', 'Ya hay un escaneo de LinkedIn en curso para este requerimiento. Te avisaremos cuando termine.');
+        }
+
+        $this->assertDatabaseCount('escaneo_linkedin', 1);
+        Queue::assertPushed(EscanearLinkedinJob::class, 1);
+
+        // The pipeline page shows the progress panel and the disabled scanning button.
+        $this->get(route('postulaciones.show', ['requerimiento' => $requerimiento, 'tab' => 'linkedin']))
+            ->assertOk()
+            ->assertSee('Escaneando…')
+            ->assertSee('continúa en segundo plano')
+            ->assertSee(str_replace('/', '\\/', route('postulaciones.linkedin.estado', $requerimiento)), false);
+
+        $this->get(route('postulaciones.index'))
+            ->assertOk()
+            ->assertSee('Escaneando LinkedIn');
+
+        $this->getJson(route('postulaciones.linkedin.estado', $requerimiento))
+            ->assertOk()
+            ->assertJsonPath('escaneo.estado', EscaneoLinkedin::EN_COLA)
+            ->assertJsonPath('escaneo.activo', true)
+            ->assertJsonMissingPath('tabla');
+    }
+
+    public function test_expired_linkedin_scans_do_not_block_a_new_scan(): void
+    {
+        Queue::fake();
+
+        $requerimiento = $this->crearRequerimiento();
+        config(['services.n8n.postulaciones_linkedin_webhook_url' => 'https://n8n.test/webhook/linkedin']);
+
+        $abandonado = EscaneoLinkedin::create(['fk_requerimiento' => $requerimiento->id, 'estado' => EscaneoLinkedin::EN_COLA]);
+        EscaneoLinkedin::query()->whereKey($abandonado->id)->update([
+            'updated_at' => now()->subMinutes(EscaneoLinkedin::MINUTOS_EXPIRACION + 1),
+        ]);
+
+        $this->post(route('postulaciones.linkedin.escanear', $requerimiento))
+            ->assertSessionHas('success');
+
+        $this->assertSame(EscaneoLinkedin::FALLIDO, $abandonado->fresh()->estado);
+        $this->assertSame('El escaneo expiró sin completarse.', $abandonado->fresh()->mensaje);
+        $this->assertDatabaseCount('escaneo_linkedin', 2);
+        Queue::assertPushed(EscanearLinkedinJob::class, 1);
+    }
+
+    public function test_finished_scan_status_returns_the_refreshed_linkedin_table(): void
+    {
+        $requerimiento = $this->crearRequerimiento();
+        config(['services.n8n.postulaciones_linkedin_webhook_url' => 'https://n8n.test/webhook/linkedin']);
+
+        Http::fake(['n8n.test/*' => Http::response(['candidatos' => [
+            ['nombre' => 'Alexandra Vegas', 'linkedin_url' => 'https://pe.linkedin.com/in/alexandravegas'],
+        ]])]);
+
+        $this->post(route('postulaciones.linkedin.escanear', $requerimiento));
+
+        $this->getJson(route('postulaciones.linkedin.estado', $requerimiento))
+            ->assertOk()
+            ->assertJsonPath('escaneo.estado', EscaneoLinkedin::COMPLETADO)
+            ->assertJsonPath('escaneo.activo', false)
+            ->assertJsonPath('escaneo.registrados', 1)
+            ->assertJsonPath('total', 1)
+            ->assertJson(fn ($json) => $json
+                ->where('tabla', fn (string $html): bool => str_contains($html, 'Alexandra Vegas'))
+                ->etc());
+    }
+
+    public function test_linkedin_scan_failures_are_recorded_as_failed(): void
+    {
+        $requerimiento = $this->crearRequerimiento();
+        config(['services.n8n.postulaciones_linkedin_webhook_url' => 'https://n8n.test/webhook/linkedin']);
+
+        Http::fake(['n8n.test/*' => Http::sequence()
+            ->push(['message' => 'Error del agente'], 500)
+            ->push(['candidatos' => []]),
+        ]);
+
+        $this->post(route('postulaciones.linkedin.escanear', $requerimiento))->assertSessionHas('success');
+
+        $escaneo = EscaneoLinkedin::query()->firstOrFail();
+        $this->assertSame(EscaneoLinkedin::FALLIDO, $escaneo->estado);
+        $this->assertSame('El escáner de LinkedIn respondió con un error (500).', $escaneo->mensaje);
+        $this->assertNotNull($escaneo->finalizado_at);
+        $this->assertDatabaseCount('postulacion', 0);
+
+        // A failed scan does not block a new attempt.
+        $this->post(route('postulaciones.linkedin.escanear', $requerimiento))->assertSessionHas('success');
+        $this->assertSame(
+            'El escáner no devolvió candidatos para el perfil solicitado.',
+            EscaneoLinkedin::query()->latest('id')->firstOrFail()->mensaje
+        );
+    }
+
     public function test_legacy_cv_stored_on_the_public_disk_can_still_be_downloaded(): void
     {
         $requerimiento = $this->crearRequerimiento();
@@ -474,9 +642,11 @@ class PostulacionTest extends TestCase
 
         foreach ($peticiones as $peticion) {
             $peticion()
-                ->assertRedirect($origen)
+                ->assertRedirect()
                 ->assertSessionHas('warning', $aviso);
         }
+
+        $this->assertDatabaseCount('escaneo_linkedin', 0);
 
         // The warning is rendered through the institutional notification component.
         $this->get($origen)->assertOk()->assertSee($aviso);

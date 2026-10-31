@@ -91,6 +91,9 @@ El módulo de Empleados sigue el estándar completo: requests en `app/Http/Reque
 - Los documentos con datos personales o firmados (CV, PDF de requerimientos y actas) se guardan en el disco privado `local` (`storage/app/private`) y solo se entregan mediante rutas autenticadas. Los archivos heredados en el disco `public` siguen siendo descargables como respaldo.
 - Las acciones del pipeline de postulaciones (avanzar, subir CV, escanear LinkedIn, cambiar estado, contratar) solo se permiten sobre requerimientos en estado `firmado`; en otro estado redirigen a la página anterior con un aviso `warning` mostrado por `x-notification` (las peticiones JSON reciben 422 con `message`). No usar `abort()` para reglas de negocio que el usuario puede provocar desde la interfaz.
 - Cada requerimiento tiene como máximo un acta de contratación; las emisiones posteriores descargan la existente.
+- Las integraciones lentas con n8n (escaneo de LinkedIn) se ejecutan como jobs en cola (`app/Jobs/[Modulo]/`) con su estado persistido en base de datos y visible en la interfaz; nunca bloquear la petición HTTP esperando al agente. En desarrollo, levantar el proyecto con `composer dev` para que el worker de colas esté activo.
+- La normalización de respuestas de n8n vive en `App\Services\Postulacion\NormalizadorCandidatos`; reutilizarla en lugar de duplicar parsers.
+- Las notificaciones generadas desde JavaScript usan el evento `notificar` de `x-notification` (`window.dispatchEvent(new CustomEvent('notificar', { detail: { tipo, mensaje } }))`).
 - Mantener `empleado.activo` con default `true` tanto en la base de datos como en el modelo.
 - La baja de empleados es lógica: usar `PATCH /empleados/{empleado}/deshabilitar` y nunca eliminar registros de `persona` o `empleado`.
 - La creación y edición de empleados debe sincronizar `persona` y `empleado` dentro de `DB::transaction`; `fec_incorporacion` se asigna automáticamente al crear.

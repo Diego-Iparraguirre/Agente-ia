@@ -24,6 +24,9 @@ Route::get('/postulaciones/candidatos/{postulacion}/descargar-cv', [PostulacionC
 Route::post('/postulaciones/{requerimiento}/linkedin/escanear', [PostulacionController::class, 'escanearLinkedin'])
     ->name('postulaciones.linkedin.escanear');
 
+Route::get('/postulaciones/{requerimiento}/linkedin/escaneo', [PostulacionController::class, 'estadoEscaneoLinkedin'])
+    ->name('postulaciones.linkedin.estado');
+
 Route::match(['post', 'patch'], '/postulaciones/candidatos/{postulacion}/estado', [PostulacionController::class, 'cambiarEstado'])
     ->name('postulaciones.cambiarEstado');
 

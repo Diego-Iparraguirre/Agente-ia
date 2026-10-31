@@ -134,7 +134,19 @@
                                 <span class="font-medium text-stone-700">
                                     {{ $contratados }} de {{ $vacantes }} vacantes cubiertas
                                 </span>
-                                <span class="text-stone-500">{{ $requerimiento->postulaciones_count }} postulaciones</span>
+                                <span class="flex items-center gap-2 text-stone-500">
+                                    @if ($requerimiento->escaneo_linkedin_activo)
+                                        <span class="inline-flex items-center gap-1 font-medium text-amber-900" title="Escaneo de LinkedIn en segundo plano">
+                                            <svg class="h-3 w-3 animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+                                            </svg>
+                                            Escaneando LinkedIn
+                                        </span>
+                                        <span aria-hidden="true">·</span>
+                                    @endif
+                                    {{ $requerimiento->postulaciones_count }} postulaciones
+                                </span>
                             </div>
 
                             <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-stone-100">
