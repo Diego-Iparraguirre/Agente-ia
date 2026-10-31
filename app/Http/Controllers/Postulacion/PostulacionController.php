@@ -1,0 +1,792 @@
+<?php
+
+namespace App\Http\Controllers\Postulacion;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Postulacion\GenerarActaRequest;
+use App\Http\Requests\Postulacion\SubirCvRequest;
+use App\Jobs\Postulacion\EscanearLinkedinJob;
+use App\Models\ActaContratacion;
+use App\Models\Empleado;
+use App\Models\EscaneoLinkedin;
+use App\Models\OrigenCandidato;
+use App\Models\Persona;
+use App\Models\Postulacion;
+use App\Models\Requerimiento;
+use App\Services\Postulacion\NormalizadorCandidatos;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+use Throwable;
+
+class PostulacionController extends Controller
+{
+    /**
+     * Private disk for CVs and closing acts (not reachable through /storage).
+     */
+    private const DISCO = 'local';
+
+    /**
+     * Legacy disk used before files were moved to private storage.
+     */
+    private const DISCO_LEGADO = 'public';
+
+    public function __construct(private readonly NormalizadorCandidatos $normalizador) {}
+
+    /**
+     * Display the requirements directory for the recruitment pipeline.
+     */
+    public function index(Request $request): View
+    {
+        $estado = (string) $request->query('estado', 'todos');
+
+        if (! in_array($estado, ['todos', 'firmado', 'completo'], true)) {
+            $estado = 'todos';
+        }
+
+        $requerimientos = Requerimiento::query()
+            ->with(['empleado.persona', 'departamento', 'modalidad'])
+            ->withCount('postulaciones')
+            ->withCount('postulacionesContratadas')
+            ->withExists(['escaneosLinkedin as escaneo_linkedin_activo' => fn ($query) => $query->activos()])
+            ->when($estado !== 'todos', fn ($query) => $query->where('estado', $estado))
+            ->orderByDesc('id')
+            ->paginate(12)
+            ->withQueryString();
+
+        return view('postulaciones.index', [
+            'requerimientos' => $requerimientos,
+            'estado' => $estado,
+        ]);
+    }
+
+    /**
+     * Show the recruitment pipeline for a requirement.
+     */
+    public function show(Requerimiento $requerimiento): View
+    {
+        $requerimiento->load([
+            'empleado.persona',
+            'empleado.rol',
+            'departamento',
+            'modalidad',
+            'postulaciones.persona',
+            'postulaciones.origen',
+        ]);
+
+        $internos = $this->candidatosInternos($requerimiento);
+        $postulaciones = $requerimiento->postulaciones;
+
+        $cvs = $this->postulacionesPorOrigen($postulaciones, OrigenCandidato::CV);
+        $linkedin = $this->postulacionesPorOrigen($postulaciones, OrigenCandidato::LINKEDIN);
+
+        $panel = $this->datosPanel($requerimiento);
+
+        return view('postulaciones.show', [
+            'requerimiento' => $requerimiento,
+            'acta' => $this->actaExistente($requerimiento),
+            'internos' => $internos,
+            'cvs' => $cvs,
+            'linkedin' => $linkedin,
+            'escaneoLinkedin' => $this->ultimoEscaneoLinkedin($requerimiento),
+            'tecnicas' => $requerimiento->habilidadesTecnicas(),
+            'blandas' => $requerimiento->habilidadesBlandas(),
+            ...$panel,
+        ]);
+    }
+
+    /**
+     * Refresh the consolidated panel of evaluated and hired candidates.
+     */
+    public function evaluados(Requerimiento $requerimiento): View
+    {
+        $requerimiento->load(['postulaciones.persona', 'postulaciones.origen']);
+
+        return view('postulaciones.partials.evaluados-contenido', [
+            'requerimiento' => $requerimiento,
+            ...$this->datosPanel($requerimiento),
+        ]);
+    }
+
+    /**
+     * Register an active internal employee as an evaluated candidate.
+     */
+    public function avanzarInterno(Requerimiento $requerimiento, Empleado $empleado): RedirectResponse
+    {
+        if ($aviso = $requerimiento->avisoPipelineCerrado()) {
+            return back()->with('warning', $aviso);
+        }
+
+        $empleado->load('persona');
+
+        abort_if(! $empleado->activo || ! $empleado->persona, 404, 'El colaborador interno no está disponible.');
+
+        $postulacion = Postulacion::query()->firstOrNew([
+            'fk_persona' => $empleado->persona->getKey(),
+            'fk_requerimiento' => $requerimiento->getKey(),
+        ]);
+
+        if ($postulacion->exists && $postulacion->estaContratada()) {
+            return back()->with('warning', 'El candidato ya fue contratado para este requerimiento.');
+        }
+
+        $postulacion->fill([
+            'fk_origen' => OrigenCandidato::idPorNombre(OrigenCandidato::INTERNO),
+            'fec_postulacion' => $postulacion->fec_postulacion ?? now()->toDateString(),
+            'estado' => Postulacion::ESTADO_EVALUADO,
+        ]);
+
+        $postulacion->save();
+
+        return back()->with('success', 'Candidato interno agregado al panel de evaluados.');
+    }
+
+    /**
+     * Store a CV and create the candidate records atomically.
+     */
+    public function subirCv(SubirCvRequest $request, Requerimiento $requerimiento): RedirectResponse
+    {
+        if ($aviso = $requerimiento->avisoPipelineCerrado()) {
+            return back()->with('warning', $aviso);
+        }
+
+        $archivo = $request->file('cv');
+        $ruta = $archivo->store('curriculums', self::DISCO);
+
+        if (! $ruta) {
+            return back()->with('error', 'No se pudo almacenar el currículum.');
+        }
+
+        try {
+            $candidato = $this->normalizador->normalizarCandidato(
+                $this->procesarCvConN8n($requerimiento, $ruta)
+            );
+
+            DB::transaction(function () use ($candidato, $requerimiento, $ruta): void {
+                $persona = Persona::create([
+                    'nombres' => $candidato['nombres'],
+                    'apellidos' => $candidato['apellidos'],
+                    'celular' => $candidato['celular'],
+                    'correo' => $candidato['correo'],
+                    'habilidades' => $candidato['habilidades'],
+                ]);
+
+                Postulacion::create([
+                    'fk_persona' => $persona->getKey(),
+                    'fk_requerimiento' => $requerimiento->getKey(),
+                    'fk_origen' => OrigenCandidato::idPorNombre(OrigenCandidato::CV),
+                    'doc_solicitud' => $ruta,
+                    'fec_postulacion' => now()->toDateString(),
+                    'estado' => Postulacion::ESTADO_INICIAL,
+                ]);
+            });
+        } catch (Throwable $excepcion) {
+            Storage::disk(self::DISCO)->delete($ruta);
+
+            report($excepcion);
+
+            return back()->with('error', 'No se pudo registrar el currículum. Intenta nuevamente.');
+        }
+
+        return back()->with('success', 'Currículum cargado y candidato registrado correctamente.');
+    }
+
+    /**
+     * Download a stored CV through an authenticated route.
+     */
+    public function descargarCv(Postulacion $postulacion): StreamedResponse
+    {
+        $ruta = $postulacion->doc_solicitud;
+        $disco = $ruta ? $this->discoDelArchivo($ruta) : null;
+
+        abort_if($disco === null, 404, 'El currículum no está disponible.');
+
+        $extension = pathinfo($ruta, PATHINFO_EXTENSION);
+
+        return Storage::disk($disco)->download(
+            $ruta,
+            'cv_'.$postulacion->getKey().($extension !== '' ? '.'.$extension : '')
+        );
+    }
+
+    /**
+     * Queue a background LinkedIn scan (n8n AI agent + Tavily) for the requirement.
+     * Only one scan can run at a time per requirement.
+     */
+    public function escanearLinkedin(Request $request, Requerimiento $requerimiento): RedirectResponse
+    {
+        $volver = redirect()->route('postulaciones.show', ['requerimiento' => $requerimiento, 'tab' => 'linkedin']);
+
+        if ($aviso = $requerimiento->avisoPipelineCerrado()) {
+            return $volver->with('warning', $aviso);
+        }
+
+        if (! config('services.n8n.postulaciones_linkedin_webhook_url')) {
+            return $volver->with('warning', 'Configura el webhook de n8n para escanear candidatos de LinkedIn.');
+        }
+
+        $escaneo = DB::transaction(function () use ($request, $requerimiento): ?EscaneoLinkedin {
+            // Serialize requests so double clicks cannot start two scans.
+            Requerimiento::query()->lockForUpdate()->findOrFail($requerimiento->getKey());
+
+            if (EscaneoLinkedin::query()->activos()->where('fk_requerimiento', $requerimiento->getKey())->exists()) {
+                return null;
+            }
+
+            // Scans left unfinished (for example, without a queue worker) are closed as expired.
+            EscaneoLinkedin::query()
+                ->where('fk_requerimiento', $requerimiento->getKey())
+                ->whereIn('estado', [EscaneoLinkedin::EN_COLA, EscaneoLinkedin::EN_PROCESO])
+                ->get()
+                ->each(fn (EscaneoLinkedin $expirado) => $expirado->finalizar(
+                    EscaneoLinkedin::FALLIDO,
+                    'El escaneo expiró sin completarse.'
+                ));
+
+            return EscaneoLinkedin::create([
+                'fk_requerimiento' => $requerimiento->getKey(),
+                'fk_user' => $request->user()?->getKey(),
+                'estado' => EscaneoLinkedin::EN_COLA,
+            ]);
+        });
+
+        if ($escaneo === null) {
+            return $volver->with('warning', 'Ya hay un escaneo de LinkedIn en curso para este requerimiento. Te avisaremos cuando termine.');
+        }
+
+        EscanearLinkedinJob::dispatch($escaneo);
+
+        return $volver->with('success', 'Escaneo de LinkedIn iniciado en segundo plano. Puedes seguir trabajando; te avisaremos cuando termine.');
+    }
+
+    /**
+     * Stop the running LinkedIn scan of the requirement.
+     * A queued scan never starts; a running one discards the n8n results.
+     */
+    public function cancelarEscaneoLinkedin(Request $request, Requerimiento $requerimiento): JsonResponse|RedirectResponse
+    {
+        $escaneo = DB::transaction(function () use ($requerimiento): ?EscaneoLinkedin {
+            $escaneo = EscaneoLinkedin::query()
+                ->where('fk_requerimiento', $requerimiento->getKey())
+                ->whereIn('estado', [EscaneoLinkedin::EN_COLA, EscaneoLinkedin::EN_PROCESO])
+                ->lockForUpdate()
+                ->latest('id')
+                ->first();
+
+            $escaneo?->finalizar(EscaneoLinkedin::CANCELADO, 'Escaneo de LinkedIn detenido.');
+
+            return $escaneo;
+        });
+
+        $mensaje = $escaneo
+            ? 'Escaneo de LinkedIn detenido. No se registrarán los perfiles de este escaneo.'
+            : 'No hay un escaneo de LinkedIn en curso para este requerimiento.';
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'mensaje' => $mensaje,
+                'escaneo' => $this->ultimoEscaneoLinkedin($requerimiento)?->aEstado(),
+            ], $escaneo ? 200 : 409);
+        }
+
+        return redirect()
+            ->route('postulaciones.show', ['requerimiento' => $requerimiento, 'tab' => 'linkedin'])
+            ->with('warning', $mensaje);
+    }
+
+    /**
+     * Status of the latest LinkedIn scan, polled by the pipeline view.
+     * When the scan has finished it also returns the refreshed LinkedIn table.
+     */
+    public function estadoEscaneoLinkedin(Requerimiento $requerimiento): JsonResponse
+    {
+        $escaneo = $this->ultimoEscaneoLinkedin($requerimiento);
+
+        $datos = ['escaneo' => $escaneo?->aEstado()];
+
+        if ($escaneo && ! $escaneo->estaActivo()) {
+            $requerimiento->load(['postulaciones.persona', 'postulaciones.origen']);
+            $linkedin = $this->postulacionesPorOrigen($requerimiento->postulaciones, OrigenCandidato::LINKEDIN);
+            $avisoPipeline = $requerimiento->avisoPipelineCerrado();
+
+            $datos['total'] = $linkedin->count();
+            $datos['tabla'] = view('postulaciones.partials.linkedin', [
+                'requerimiento' => $requerimiento,
+                'linkedin' => $linkedin,
+                'pipelineAbierto' => $avisoPipeline === null,
+                'avisoPipeline' => $avisoPipeline,
+            ])->render();
+        }
+
+        return response()->json($datos);
+    }
+
+    /**
+     * Toggle a candidate between the initial and evaluated stages.
+     */
+    public function cambiarEstado(Request $request, Postulacion $postulacion): JsonResponse|RedirectResponse
+    {
+        if ($postulacion->estaContratada()) {
+            $mensaje = 'Un candidato contratado no puede degradarse.';
+
+            return $request->expectsJson()
+                ? response()->json(['message' => $mensaje], 422)
+                : back()->with('error', $mensaje);
+        }
+
+        if ($aviso = $postulacion->requerimiento->avisoPipelineCerrado()) {
+            return $request->expectsJson()
+                ? response()->json(['message' => $aviso], 422)
+                : back()->with('warning', $aviso);
+        }
+
+        $nuevoEstado = $postulacion->estaEvaluada()
+            ? Postulacion::ESTADO_INICIAL
+            : Postulacion::ESTADO_EVALUADO;
+
+        $postulacion->update(['estado' => $nuevoEstado]);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'estado' => $nuevoEstado,
+                'etiqueta' => $nuevoEstado === Postulacion::ESTADO_EVALUADO ? 'Evaluado' : 'Inicial',
+                'siguiente_accion' => $nuevoEstado === Postulacion::ESTADO_EVALUADO ? 'Degradar' : 'Avanzar',
+            ]);
+        }
+
+        $mensaje = $nuevoEstado === Postulacion::ESTADO_EVALUADO
+            ? 'Candidato avanzado al panel de evaluados.'
+            : 'Candidato devuelto a la etapa inicial.';
+
+        return back()->with('success', $mensaje);
+    }
+
+    /**
+     * Hire an evaluated candidate respecting the requirement vacancy limit.
+     */
+    public function contratar(Request $request, Postulacion $postulacion): RedirectResponse
+    {
+        // The transaction returns a warning message when the hire cannot proceed.
+        $aviso = DB::transaction(function () use ($postulacion): ?string {
+            $requerimiento = Requerimiento::query()
+                ->lockForUpdate()
+                ->findOrFail($postulacion->fk_requerimiento);
+
+            if ($aviso = $requerimiento->avisoPipelineCerrado()) {
+                return $aviso;
+            }
+
+            // Re-read the application under the lock to avoid acting on stale state.
+            $postulacion = Postulacion::query()
+                ->lockForUpdate()
+                ->findOrFail($postulacion->getKey());
+
+            if ($postulacion->estaContratada()) {
+                return 'El candidato ya fue contratado.';
+            }
+
+            if (! $postulacion->estaEvaluada()) {
+                return 'Solo los candidatos evaluados pueden ser contratados.';
+            }
+
+            $contratados = Postulacion::query()
+                ->where('fk_requerimiento', $requerimiento->getKey())
+                ->where('estado', Postulacion::ESTADO_CONTRATADO)
+                ->count();
+
+            if ($contratados >= $requerimiento->cantidad_vacantes) {
+                return 'Límite de vacantes alcanzado.';
+            }
+
+            $postulacion->update(['estado' => Postulacion::ESTADO_CONTRATADO]);
+
+            if (($contratados + 1) >= $requerimiento->cantidad_vacantes) {
+                $requerimiento->update(['estado' => 'completo']);
+            }
+
+            return null;
+        });
+
+        if ($aviso !== null) {
+            return back()->with('warning', $aviso);
+        }
+
+        return back()->with('success', 'Candidato contratado. El requerimiento se actualizó según las vacantes cubiertas.');
+    }
+
+    /**
+     * Generate the institutional closing act with a SHA-256 signature.
+     */
+    public function generarActa(GenerarActaRequest $request, Requerimiento $requerimiento): StreamedResponse
+    {
+        abort_unless($requerimiento->estaCompleto(), 422, 'El acta solo puede generarse cuando el requerimiento está completo.');
+
+        $acta = DB::transaction(function () use ($request, $requerimiento): ActaContratacion {
+            // Serialize emissions so a requirement can only ever have one closing act.
+            Requerimiento::query()->lockForUpdate()->findOrFail($requerimiento->getKey());
+
+            return $this->actaExistente($requerimiento)
+                ?? $this->emitirActa($request, $requerimiento);
+        });
+
+        $disco = $acta->ruta_documento ? $this->discoDelArchivo($acta->ruta_documento) : null;
+
+        if ($disco === null) {
+            // The act exists but its PDF is missing: rebuild the file for the same act and hash.
+            $acta->loadMissing('user');
+            $this->generarPdfActa($requerimiento, $acta, $this->contratadosDe($requerimiento));
+            $disco = self::DISCO;
+        }
+
+        return Storage::disk($disco)->download(
+            $acta->ruta_documento,
+            'acta_requerimiento_'.$requerimiento->getKey().'.pdf',
+            ['Content-Type' => 'application/pdf']
+        );
+    }
+
+    /**
+     * Create the closing act record and its signed PDF.
+     */
+    private function emitirActa(GenerarActaRequest $request, Requerimiento $requerimiento): ActaContratacion
+    {
+        $requerimiento->load(['empleado.persona', 'empleado.rol', 'departamento', 'modalidad']);
+
+        $contratados = $this->contratadosDe($requerimiento);
+
+        abort_if($contratados->isEmpty(), 422, 'No hay candidatos contratados para emitir el acta.');
+
+        $fecha = now();
+
+        $cadena = implode('|', [
+            $requerimiento->getKey(),
+            $requerimiento->titulo,
+            $requerimiento->cantidad_vacantes,
+            $contratados->map(fn (Postulacion $postulacion): string => $postulacion->getKey().':'.$postulacion->persona?->nombre_completo)->implode(','),
+            $request->user()->getKey(),
+            $request->ip(),
+            $fecha->toIso8601String(),
+            (string) Str::uuid(),
+        ]);
+
+        $acta = new ActaContratacion([
+            'fk_requerimiento' => $requerimiento->getKey(),
+            'fk_user' => $request->user()->getKey(),
+            'hash' => hash('sha256', $cadena),
+            'ip_origen' => $request->ip(),
+        ]);
+
+        $acta->created_at = $fecha;
+        $acta->save();
+        $acta->setRelation('user', $request->user());
+
+        try {
+            $this->generarPdfActa($requerimiento, $acta, $contratados);
+        } catch (Throwable $excepcion) {
+            $acta->delete();
+
+            throw $excepcion;
+        }
+
+        return $acta;
+    }
+
+    /**
+     * Hired applications of a requirement, ordered for the closing act.
+     *
+     * @return Collection<int, Postulacion>
+     */
+    private function contratadosDe(Requerimiento $requerimiento): Collection
+    {
+        return $requerimiento->postulaciones()
+            ->with(['persona', 'origen'])
+            ->where('estado', Postulacion::ESTADO_CONTRATADO)
+            ->orderBy('id')
+            ->get();
+    }
+
+    /**
+     * The closing act already issued for a requirement, if any.
+     */
+    private function actaExistente(Requerimiento $requerimiento): ?ActaContratacion
+    {
+        return ActaContratacion::query()
+            ->where('fk_requerimiento', $requerimiento->getKey())
+            ->orderBy('id')
+            ->first();
+    }
+
+    /**
+     * Most recent LinkedIn scan of the requirement, if any.
+     */
+    private function ultimoEscaneoLinkedin(Requerimiento $requerimiento): ?EscaneoLinkedin
+    {
+        return EscaneoLinkedin::query()
+            ->where('fk_requerimiento', $requerimiento->getKey())
+            ->latest('id')
+            ->first();
+    }
+
+    /**
+     * Resolve the disk that holds a stored file, supporting legacy public files.
+     */
+    private function discoDelArchivo(string $ruta): ?string
+    {
+        foreach ([self::DISCO, self::DISCO_LEGADO] as $disco) {
+            if (Storage::disk($disco)->exists($ruta)) {
+                return $disco;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Public verification page for a closing act.
+     */
+    public function verificarActa(string $hash): View
+    {
+        $acta = ActaContratacion::query()
+            ->with([
+                'requerimiento.empleado.persona',
+                'requerimiento.departamento',
+                'requerimiento.modalidad',
+                'requerimiento.postulaciones.persona',
+                'requerimiento.postulaciones.origen',
+                'user',
+            ])
+            ->where('hash', $hash)
+            ->first();
+
+        return view('postulaciones.verificar-acta', [
+            'acta' => $acta,
+            'hashConsultado' => $hash,
+        ]);
+    }
+
+    /**
+     * Build the internal candidate list with the skills match percentage.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function candidatosInternos(Requerimiento $requerimiento): array
+    {
+        $habilidadesRequeridas = $requerimiento->habilidadesTecnicas();
+        $totalRequeridas = count($habilidadesRequeridas);
+        $normalizadasRequeridas = array_map(
+            fn (string $habilidad): string => mb_strtolower(trim($habilidad)),
+            $habilidadesRequeridas
+        );
+
+        $postulaciones = $requerimiento->postulaciones->keyBy('fk_persona');
+
+        $candidatos = Empleado::query()
+            ->with(['persona', 'rol'])
+            ->where('activo', true)
+            ->get()
+            ->map(function (Empleado $empleado) use ($totalRequeridas, $habilidadesRequeridas, $postulaciones): ?array {
+                $persona = $empleado->persona;
+
+                if (! $persona) {
+                    return null;
+                }
+
+                $tecnicas = $persona->habilidadesTecnicas();
+                $blandas = $persona->habilidadesBlandas();
+                $normalizadasPersona = array_map(
+                    fn (string $habilidad): string => mb_strtolower(trim($habilidad)),
+                    $tecnicas
+                );
+
+                $coincidencias = array_values(array_filter(
+                    $habilidadesRequeridas,
+                    fn (string $habilidad): bool => in_array(mb_strtolower(trim($habilidad)), $normalizadasPersona, true)
+                ));
+
+                $porcentaje = $totalRequeridas > 0
+                    ? (int) round((count($coincidencias) / $totalRequeridas) * 100)
+                    : 0;
+
+                return [
+                    'empleado' => $empleado,
+                    'persona' => $persona,
+                    'tecnicas' => $tecnicas,
+                    'blandas' => $blandas,
+                    'coincidencias' => $coincidencias,
+                    'porcentaje' => $porcentaje,
+                    'postulacion' => $postulaciones->get($persona->getKey()),
+                ];
+            })
+            ->filter()
+            ->values()
+            ->all();
+
+        usort($candidatos, function (array $a, array $b): int {
+            $comparacion = $b['porcentaje'] <=> $a['porcentaje'];
+
+            return $comparacion !== 0
+                ? $comparacion
+                : strcasecmp($a['persona']->nombre_completo, $b['persona']->nombre_completo);
+        });
+
+        return $candidatos;
+    }
+
+    /**
+     * Filter the requirement applications by candidate origin.
+     *
+     * @param  Collection<int, Postulacion>  $postulaciones
+     * @return Collection<int, Postulacion>
+     */
+    private function postulacionesPorOrigen(Collection $postulaciones, string $origen): Collection
+    {
+        return $postulaciones
+            ->filter(fn (Postulacion $postulacion): bool => $postulacion->origen?->nombre_origen === $origen)
+            ->sortByDesc('id')
+            ->values();
+    }
+
+    /**
+     * Data required by the consolidated evaluation panel.
+     *
+     * @return array<string, mixed>
+     */
+    private function datosPanel(Requerimiento $requerimiento): array
+    {
+        $evaluados = $requerimiento->postulaciones
+            ->filter(fn (Postulacion $postulacion): bool => in_array(
+                $postulacion->estado,
+                [Postulacion::ESTADO_EVALUADO, Postulacion::ESTADO_CONTRATADO],
+                true
+            ))
+            ->sortByDesc('id')
+            ->values();
+
+        $contratados = $evaluados->where('estado', Postulacion::ESTADO_CONTRATADO)->count();
+        $vacantesDisponibles = max(0, (int) $requerimiento->cantidad_vacantes - $contratados);
+        $avisoPipeline = $requerimiento->avisoPipelineCerrado();
+
+        return [
+            'evaluados' => $evaluados,
+            'contratados' => $contratados,
+            'vacantesDisponibles' => $vacantesDisponibles,
+            'pipelineAbierto' => $avisoPipeline === null,
+            'avisoPipeline' => $avisoPipeline,
+            'puedeContratar' => $vacantesDisponibles > 0 && $avisoPipeline === null,
+        ];
+    }
+
+    /**
+     * Send the stored CV to n8n and parse the structured candidate data.
+     *
+     * @return array<string, mixed>
+     */
+    private function procesarCvConN8n(Requerimiento $requerimiento, string $ruta): array
+    {
+        $url = config('services.n8n.postulaciones_cv_webhook_url');
+
+        if (! $url) {
+            Log::warning('Webhook de n8n para CV no configurado.', [
+                'variable' => 'N8N_POSTULACIONES_CV_WEBHOOK_URL',
+                'requerimiento_id' => $requerimiento->getKey(),
+            ]);
+
+            return [];
+        }
+
+        $rutaAbsoluta = Storage::disk(self::DISCO)->path($ruta);
+
+        Log::info('Iniciando llamada a n8n para CV', [
+            'requerimiento_id' => $requerimiento->getKey(),
+            'archivo_existe' => file_exists($rutaAbsoluta),
+        ]);
+
+        try {
+            $respuesta = Http::timeout(20)
+                ->acceptJson()
+                ->attach('data', file_get_contents($rutaAbsoluta) ?: '', basename($ruta))
+                ->post($url, [
+                    'requerimiento_id' => $requerimiento->getKey(),
+                    'titulo' => $requerimiento->titulo,
+                    'habilidades_tecnicas' => $requerimiento->habilidadesTecnicas(),
+                ]);
+
+            if ($respuesta->failed()) {
+                // The body is not logged: it may contain candidate personal data.
+                Log::error('Fallo de n8n', [
+                    'status' => $respuesta->status(),
+                    'requerimiento_id' => $requerimiento->getKey(),
+                ]);
+
+                return [];
+            }
+
+            Log::info('Respuesta exitosa de n8n', [
+                'status' => $respuesta->status(),
+                'requerimiento_id' => $requerimiento->getKey(),
+            ]);
+
+            return $this->normalizador->extraerCandidatoDesdeRespuesta($respuesta->json());
+        } catch (Throwable $excepcion) {
+            Log::error('Excepción al conectar con n8n', [
+                'requerimiento_id' => $requerimiento->getKey(),
+                'tipo' => $excepcion::class,
+                'error' => $excepcion->getMessage(),
+            ]);
+
+            report($excepcion);
+
+            return [];
+        }
+    }
+
+    /**
+     * Render, store and hash the institutional closing act PDF.
+     *
+     * @param  Collection<int, Postulacion>  $contratados
+     */
+    private function generarPdfActa(Requerimiento $requerimiento, ActaContratacion $acta, Collection $contratados): void
+    {
+        $ruta = 'actas/acta_'.$requerimiento->getKey().'_'.$acta->getKey().'.pdf';
+        $codigo = 'ACT-'.str_pad((string) $requerimiento->getKey(), 5, '0', STR_PAD_LEFT);
+
+        $pdf = Pdf::loadView('postulaciones.pdf.acta', [
+            'requerimiento' => $requerimiento,
+            'acta' => $acta,
+            'contratados' => $contratados,
+            'codigo' => $codigo,
+        ])->setPaper('a4', 'portrait');
+
+        $pdf->setOption('isRemoteEnabled', false);
+        $pdf->setOption('isFontSubsettingEnabled', true);
+
+        $contenido = $pdf->output();
+
+        if (! Storage::disk(self::DISCO)->put($ruta, $contenido)) {
+            throw new \RuntimeException('No se pudo guardar el acta de contratación.');
+        }
+
+        $rutaAbsoluta = Storage::disk(self::DISCO)->path($ruta);
+        $hashArchivo = hash_file('sha256', $rutaAbsoluta);
+
+        if ($hashArchivo === false) {
+            Storage::disk(self::DISCO)->delete($ruta);
+
+            throw new \RuntimeException('No se pudo calcular el hash del acta de contratación.');
+        }
+
+        $acta->forceFill([
+            'ruta_documento' => $ruta,
+            'hash_archivo' => $hashArchivo,
+        ])->save();
+    }
+}

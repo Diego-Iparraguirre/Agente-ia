@@ -8,6 +8,8 @@
         && old('origen') === $origen;
 @endphp
 
+@if (auth()->user()?->puedeFirmar())
+
 <x-confirm-modal
     title="Confirmación de firma digital"
     description="Al firmar este requerimiento se generará el sello digital SHA-256 y no podrá volver a ser editado. Ingresa tu contraseña para autorizar la operación."
@@ -45,3 +47,4 @@
 
     Aprobar y firmar
 </x-confirm-modal>
+@endif

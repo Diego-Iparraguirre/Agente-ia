@@ -45,6 +45,7 @@ La creación y actualización de empleados debe ejecutarse dentro de una transac
 | **GET** | `/empleados/crear` | `empleados.create` | `create` | Formulario en dos pasos (Wizard). |
 | **POST** | `/empleados` | `empleados.store` | `store` | Inserción atómica en `persona` y `empleado`. |
 | **GET** | `/empleados/{empleado}` | `empleados.show` | `show` | Vista de perfil institucional del empleado. |
+| **GET** | `/empleados/persona/{persona}` | `empleados.persona.show` | `showPersona` | Perfil de una persona aunque no tenga registro de empleado (candidatos externos). |
 | **GET** | `/empleados/{empleado}/editar` | `empleados.edit` | `edit` | Formulario en dos pasos con datos cargados. |
 | **PUT** | `/empleados/{empleado}` | `empleados.update` | `update` | Actualización de `persona` y `empleado`. |
 | **PATCH** | `/empleados/{empleado}/deshabilitar` | `empleados.deshabilitar` | `deshabilitar` | Alternar estado lógico (`activo = 0` / `activo = 1`). |
@@ -113,6 +114,7 @@ Implementado mediante Alpine.js (`x-data="{ paso: 1, ... }"`) para transición f
 - **Acciones:**
   - Botón "Editar empleado" (`route('empleados.edit', $empleado)`).
   - Botón "Volver al listado" (`route('empleados.index')`).
+- **Contexto de postulaciones:** si la URL incluye `from=postulaciones`, se ocultan "Editar empleado" y "Deshabilitar", y "Volver al listado" redirige a `route('postulaciones.show', request('requerimiento'))`; si no hay requerimiento, a `route('postulaciones.index')`. El perfil de una persona sin empleado se sirve por `empleados.persona.show` y muestra sus habilidades técnicas y blandas.
 
 ---
 

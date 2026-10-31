@@ -1,0 +1,212 @@
+# Especificación Funcional: Módulo de Postulaciones y Pipeline de Reclutamiento
+
+## 1. Propósito y Alcance
+Administrar el proceso de captación y evaluación de candidatos por requerimiento mediante tres fuentes de origen (Internos, Currículums Vitae, LinkedIn), un pipeline unificado de selección por estados, control estricto de vacantes y cierre formal con acta en PDF y firma digital SHA-256 con reautenticación de contraseña.
+
+---
+
+## 2. Esquema de Base de Datos y Relaciones
+
+### Entidades y Estructura
+1. **`origen_candidato`**:
+   - `id`: Clave primaria autoincremental.
+   - `nombre_origen`: `varchar(50)` ('Interno', 'CV', 'LinkedIn'). Los tres valores se siembran en la migración y en `OrigenCandidatoSeeder`.
+
+2. **`persona`**:
+   - `id`: Clave primaria autoincremental.
+   - `nombres`: `varchar(150)`, nullable (los perfiles de LinkedIn usan `desconocido` cuando no hay dato).
+   - `apellidos`: `varchar(150)`, nullable (los perfiles de LinkedIn usan `desconocido` cuando no hay dato).
+   - `celular`: `varchar(20)`, nullable.
+   - `correo`: `varchar(100)`, nullable.
+   - `habilidades`: `json`, nullable (`{"tecnicas": [...], "blandas": [...]}`).
+
+3. **`postulacion`**:
+   - `id`: Clave primaria autoincremental.
+   - `fk_persona`: Foránea a `persona(id)`.
+   - `fk_requerimiento`: Foránea a `requerimiento(id)`.
+   - `fk_origen`: Foránea a `origen_candidato(id)`.
+   - `enlace_perfil`: `varchar(255)`, nullable (utilizado en origen LinkedIn).
+   - `doc_solicitud`: `varchar(255)`, nullable (ruta relativa del archivo CV en el disco privado `local`: `storage/app/private/curriculums`).
+   - `fec_postulacion`: `date` (asignada automáticamente al crear si no se envía).
+   - `estado`: `enum('inicial', 'evaluado', 'contratado')`, por defecto `'inicial'`.
+   - **Restricción de unicidad obligatoria:**
+     ```php
+     $table->unique(['fk_persona', 'fk_requerimiento']);
+     ```
+
+4. **`acta_contratacion`**:
+   - `id`: Clave primaria autoincremental.
+   - `fk_requerimiento`: Foránea a `requerimiento(id)`.
+   - `fk_user`: Foránea a `users(id)` (firmante).
+   - `hash`: `varchar(64)` único, SHA-256 de los datos del acta.
+   - `hash_archivo`: `varchar(64)`, SHA-256 binario del PDF emitido.
+   - `ruta_documento`: `varchar(255)`, ruta relativa en el disco privado `local` (`storage/app/private/actas`).
+   - Máximo un acta por requerimiento (se garantiza en el controlador con bloqueo `lockForUpdate` sobre el requerimiento).
+   - `ip_origen`: `varchar(45)`, nullable.
+   - `timestamps`: fecha y hora de emisión.
+
+5. **`escaneo_linkedin`**:
+   - `id`, `fk_requerimiento` (cascade), `fk_user` (nullable).
+   - `estado`: `enum('en_cola', 'en_proceso', 'completado', 'fallido', 'cancelado')`.
+   - `registrados`: cantidad de perfiles registrados; `mensaje`: resultado mostrado al usuario.
+   - `iniciado_at`, `finalizado_at`, `timestamps`.
+
+---
+
+## 3. Flujo Visual y Vistas (`resources/views/postulaciones/`)
+
+### A. Vista Principal: Directorio de Requerimientos (`index.blade.php`)
+- **Filtros superiores (Pills):** "Todos", "Firmados", "Completos".
+- **Grid de Cards institucionales:**
+  - Estilo: Fondo blanco (`bg-white`), borde sutil (`border border-stone-200`), esquinas redondeadas (`rounded-2xl`).
+  - Datos mostrados:
+    * Título del requerimiento.
+    * Estado (`<x-badge>`).
+    * Fecha límite.
+    * Nombre y apellido del reclutador asignado (`fk_empleado -> persona`).
+  - Acción: Clic en el card redirige a `/postulaciones/{requerimiento}`.
+
+---
+
+### B. Vista de Detalle y Pipeline (`show.blade.php`)
+- Layout dividido con dos secciones principales:
+  
+#### Sección 1: Pestañas de Origen (Filtros de Candidatos)
+1. **Pestaña 1 - Internos:**
+   - Consulta al vuelo cruzando las habilidades técnicas del requerimiento con `persona.habilidades->tecnicas` de los empleados activos (`activo = 1`).
+   - Algoritmo de cálculo de coincidencia:
+     $$\text{Match} = \left( \frac{\text{Habilidades coincidentes}}{\text{Total habilidades técnicas requeridas}} \right) \times 100$$
+   - Ordenamiento: Descendente estricto por porcentaje de coincidencia.
+   - Tabla: Nombre y apellidos (enlazado al perfil del empleado), Celular y Correo (correo debajo del celular en texto secundario), Badge de % de Coincidencia y detalle de habilidades coincidentes.
+   - Acciones: Botón "Ver perfil" (redirige al perfil del empleado con contexto `from=postulaciones` y `requerimiento`) y Botón "Avanzar" (crea la postulación en estado `evaluado` con `fk_origen = Interno`).
+
+2. **Pestaña 2 - Currículums Vitae (CV):**
+   - Botón superior "Subir CV" con modal interactivo Alpine.js que solo solicita el archivo PDF (`accept="application/pdf"`, máximo 10 MB) y muestra el estado de carga "Procesando..." mientras se envía.
+   - La subida almacena el archivo en el disco privado `local` (`storage/app/private/curriculums`) y lo envía al webhook de n8n como archivo multipart en el campo `data`, junto con `requerimiento_id`, `titulo` y `habilidades_tecnicas`.
+   - El backend procesa el resultado del LLM e inserta en `persona` y `postulacion` (`estado = 'inicial'`). No hay captura manual de datos de contacto en el modal.
+   - Tabla de postulantes CV: Candidato (nombre enlazado a `empleados.persona.show` con contexto de postulaciones), Contacto, Enlace al documento `doc_solicitud`, Acciones: Botón "Ver perfil" y botón alternable "Avanzar" / "Degradar".
+   - El documento se descarga mediante la ruta autenticada `GET /postulaciones/candidatos/{postulacion}/descargar-cv`; el archivo no es accesible desde `/storage`. Los CV heredados del disco `public` siguen descargables como respaldo.
+
+3. **Pestaña 3 - LinkedIn (escaneo en segundo plano):**
+   - "Iniciar escaneo" crea un registro en `escaneo_linkedin` (`en_cola`) y encola `App\Jobs\Postulacion\EscanearLinkedinJob`; la petición vuelve de inmediato a `?tab=linkedin`.
+   - Solo puede haber un escaneo activo por requerimiento (bloqueo `lockForUpdate`); los clics repetidos muestran un aviso. Un escaneo sin actividad por más de `EscaneoLinkedin::MINUTOS_EXPIRACION` (10) minutos se considera abandonado y se cierra como `fallido` al iniciar uno nuevo.
+   - Mientras está activo: indicador giratorio en la pestaña, panel de progreso con el tiempo transcurrido, botón "Escaneando…" deshabilitado y etiqueta "Escaneando LinkedIn" en la card del directorio. El usuario puede seguir trabajando o navegar: el job continúa en el servidor.
+   - La vista consulta `GET /postulaciones/{requerimiento}/linkedin/escaneo` cada 4 s. Al terminar, reemplaza la tabla de LinkedIn, actualiza el contador y muestra el resultado con `x-notification` (evento JS `notificar`).
+   - El job no se reintenta automáticamente (`tries = 1`) para no duplicar el consumo de Tavily y del LLM.
+   - **Detener escaneo:** el panel de progreso incluye el botón "Detener escaneo" (`POST /postulaciones/{requerimiento}/linkedin/escaneo/cancelar`). Un escaneo en cola no llega a ejecutarse; uno en proceso descarta los perfiles devueltos por n8n (la ejecución en n8n termina por su cuenta). La cancelación es definitiva: el job nunca la sobrescribe.
+   - Un job que el worker toma después de la expiración no llama a n8n y se cierra como `fallido`.
+   - **Requiere un worker de colas:** `composer dev` (incluye `queue:listen`) o `php artisan queue:work` junto al servidor. Sin worker el escaneo queda `en_cola` y la vista lo indica después de 20 s.
+   - Botón superior "Escanear candidatos en LinkedIn". Dispara petición a n8n pasando habilidades técnicas del requerimiento.
+   - n8n consulta la API externa, sintetiza hasta 5 perfiles en un solo llamado a LLM y retorna los datos a Laravel.
+   - El backend registra en `persona` y `postulacion` (`fk_origen = LinkedIn`, `enlace_perfil`).
+   - Tabla con datos disponibles: Candidato (enlazado a `empleados.persona.show` con contexto de postulaciones), Contacto, enlace "Abrir en LinkedIn" y Acciones con botón "Ver perfil" y botón alternable "Avanzar" / "Degradar".
+
+#### Sección 2: Panel Consolidado de Evaluados y Contratación
+- Muestra en tiempo real todos los postulantes del requerimiento con estado `evaluado` o `contratado`.
+- Botón de refresco manual dinámico (Fetch / Alpine.js).
+- Columnas: Nombre completo, Origen (`<x-badge>`: Interno / CV / LinkedIn), Estado actual, Acciones.
+- **Acción "Degradar":** Cambia de `evaluado` a `inicial`.
+- **Acción "Contratar":**
+  - Valida antes de persistir:
+    ```php
+    $contratados = Postulacion::where('fk_requerimiento',$req->id)->where('estado', 'contratado')->count();
+    abort_if($contratados >=$requerimiento->vacantes, 422, 'Límite de vacantes alcanzado.');
+    ```
+  - Al completar las vacantes, el requerimiento actualiza su estado a `completo` y deshabilita futuras contrataciones.
+
+---
+
+### C. Acta de Cierre y Firma Digital
+- Botón "Generar Acta de Contratación" (activo únicamente cuando el requerimiento está `completo`).
+- Solo el rol `admin` (`puedeFirmar()`) puede emitir el acta; para el resto el botón aparece deshabilitado y la ruta responde 403.
+- Modal de confirmación que solicita contraseña del administrador (`current_password`).
+- **Acta única:** si el requerimiento ya tiene acta, el botón pasa a "Descargar acta" y la ruta entrega la existente sin crear otro registro ni otro hash. Si el PDF almacenado falta, se regenera para la misma acta.
+- Generación de PDF institucional con:
+  * Encabezado corporativo, datos del requerimiento y reclutador.
+  * Lista detallada de los postulantes contratados.
+  * Hash criptográfico SHA-256 de integridad y código QR de validación.
+- El PDF se almacena en `storage/app/private/actas/acta_{requerimiento}_{acta}.pdf`, se registra el hash binario en `acta_contratacion.hash_archivo` y se descarga como `acta_requerimiento_{id}.pdf`.
+- El código QR apunta a la verificación pública `GET /verificar-acta/{hash}`.
+
+---
+
+## 4. Organización de Archivos Implementada
+
+- **Controlador:** `app/Http/Controllers/Postulacion/PostulacionController.php`
+- **Form Requests:**
+  - `app/Http/Requests/Postulacion/SubirCvRequest.php`
+  - `app/Http/Requests/Postulacion/GenerarActaRequest.php`
+- **Modelos:** `Postulacion`, `OrigenCandidato`, `ActaContratacion`, relaciones en `Persona` y `Requerimiento`.
+- **Vistas:**
+  - `resources/views/postulaciones/index.blade.php`
+  - `resources/views/postulaciones/show.blade.php`
+  - `resources/views/postulaciones/partials/internos.blade.php`
+  - `resources/views/postulaciones/partials/cv.blade.php`
+  - `resources/views/postulaciones/partials/linkedin.blade.php`
+  - `resources/views/postulaciones/partials/evaluados-contenido.blade.php`
+  - `resources/views/postulaciones/pdf/acta.blade.php`
+  - `resources/views/postulaciones/verificar-acta.blade.php`
+- **Rutas:** `routes/postulaciones.php`, cargadas dentro del grupo `auth` de `routes/web.php`.
+- **Pruebas:** `tests/Feature/Postulacion/PostulacionTest.php`
+- **Migraciones:**
+  - `2026_10_27_130000_align_postulacion_module_tables.php`
+  - `2026_10_27_130100_seed_origen_candidato_values.php`
+  - `2026_10_27_130200_create_acta_contratacion_table.php`
+
+## 5. Matriz de Rutas
+
+| Método | Ruta | Nombre | Propósito |
+| --- | --- | --- | --- |
+| GET | `/postulaciones` | `postulaciones.index` | Directorio de requerimientos con filtros Todos, Firmados y Completos. |
+| GET | `/postulaciones/{requerimiento}` | `postulaciones.show` | Pipeline del requerimiento con pestañas Internos, CV y LinkedIn. |
+| GET | `/postulaciones/{requerimiento}/evaluados` | `postulaciones.evaluados` | Parcial HTML del panel consolidado para refresco con Fetch/Alpine.js. |
+| POST | `/postulaciones/{requerimiento}/internos/{empleado}/avanzar` | `postulaciones.internos.avanzar` | Registra un colaborador activo como postulación interna evaluada. |
+| POST | `/postulaciones/{requerimiento}/cv` | `postulaciones.cv.store` | Almacena el CV y crea persona/postulación en una transacción. |
+| GET | `/postulaciones/candidatos/{postulacion}/descargar-cv` | `postulaciones.cv.download` | Descarga autenticada del CV almacenado en el disco privado `local`. |
+| POST | `/postulaciones/{requerimiento}/linkedin/escanear` | `postulaciones.linkedin.escanear` | Solicita a n8n hasta 5 perfiles y los registra. |
+| GET | `/postulaciones/{requerimiento}/linkedin/escaneo` | `postulaciones.linkedin.estado` | Estado JSON del último escaneo; al finalizar incluye la tabla HTML de LinkedIn. |
+| POST | `/postulaciones/{requerimiento}/linkedin/escaneo/cancelar` | `postulaciones.linkedin.cancelar` | Detiene el escaneo en curso (JSON 200, o 409 si no hay ninguno). |
+| POST/PATCH | `/postulaciones/candidatos/{postulacion}/estado` | `postulaciones.cambiarEstado` | Alterna entre `inicial` y `evaluado`. |
+| POST | `/postulaciones/candidatos/{postulacion}/contratar` | `postulaciones.contratar` | Contrata respetando las vacantes y cierra el requerimiento. |
+| POST | `/postulaciones/{requerimiento}/acta` | `postulaciones.acta` | Solo admin. Valida la contraseña; emite el acta única (PDF + SHA-256) o descarga la existente. |
+| GET | `/verificar-acta/{hash}` | `postulaciones.verificarActa` | Verificación pública del acta sin autenticación. |
+
+## 6. Integración con n8n
+
+- `N8N_POSTULACIONES_CV_WEBHOOK_URL`: recibe el CV como archivo multipart en el campo `data` y devuelve los datos del candidato.
+- `N8N_POSTULACIONES_LINKEDIN_WEBHOOK_URL`: recibe el título y las habilidades técnicas del requerimiento y devuelve una lista de hasta 5 candidatos (workflow con AI Agent + Tavily; ruta `postulaciones-linkedin`).
+- `N8N_POSTULACIONES_LINKEDIN_TIMEOUT`: segundos de espera de la respuesta del agente (por defecto 90).
+- Variables declaradas en `.env.example`. Para pruebas manuales con el editor de n8n se puede usar `http://localhost:5678/webhook-test/{ruta}`; en producción, `http://localhost:5678/webhook/{ruta}`.
+- Estructura esperada para CV (JSON plano o envuelto en `candidato`, `persona`, `data`, `output`, `response` o `resultado`):
+  ```json
+  {
+    "nombres": "María",
+    "apellidos": "López",
+    "celular": "987654321",
+    "correo": "maria@example.com",
+    "habilidades_tecnicas": ["PHP", "Laravel"],
+    "habilidades_blandas": ["Comunicación"]
+  }
+  ```
+- La extracción de CV depende del webhook de n8n. Si no está configurado o no devuelve datos, el candidato se registra con los valores por defecto (`desconocido`); el escaneo de LinkedIn informa que falta configuración.
+- Los datos devueltos se normalizan antes de persistir; los nombres ausentes se registran como `desconocido`.
+- Normalización tolerante a variantes del LLM:
+  - Nombre: `nombres`/`nombre`/`name`/`nombre_completo`/`full_name`; apellidos: `apellidos`/`apellido`/`last_name`. Si llega solo el nombre completo, se divide con la convención peruana: las dos últimas palabras son apellidos (solo la última si el nombre tiene dos palabras).
+  - Enlace: `enlace_perfil`, `linkedin_url`, `linkedin`, `perfil`, `profile_url` o `url`.
+  - Los textos `"null"`, `"none"`, `"N/A"`, `"-"`, `"sin dato"`, etc. se tratan como vacíos (null).
+  - Los campos no reconocidos (por ejemplo `cargo`) se ignoran.
+- Las pruebas usan `Http::fake()` y `Http::preventStrayRequests()`, por lo que no requieren n8n en ejecución.
+
+## 7. Reglas de Negocio y Pruebas
+
+- Las acciones del pipeline (avanzar interno, subir CV, escanear LinkedIn, cambiar estado y contratar) solo se permiten si el requerimiento está `firmado`. En `pendiente` o `completo` no se modifica nada y se redirige a la página anterior con un aviso `warning` (`x-notification`): "El requerimiento aún no está firmado..." o "El requerimiento ya cubrió todas sus vacantes...". Las peticiones JSON reciben 422 con `message`. Las validaciones de contratación (ya contratado, no evaluado, límite de vacantes) también se comunican como aviso. Además, la vista `show` muestra un aviso fijo (con enlace al requerimiento cuando está `pendiente`) y deshabilita de antemano Subir CV, Escanear LinkedIn, Avanzar, Degradar y Contratar; el controlador expone `pipelineAbierto` y `avisoPipeline` en `datosPanel()`. Así no se puede llegar a `completo` sin firma previa.
+- La contratación vuelve a leer la postulación con `lockForUpdate` dentro de la transacción.
+- Los logs de la integración con n8n no registran el cuerpo de la respuesta ni rutas absolutas, para no persistir datos personales.
+- La coincidencia de internos se calcula con `(coincidencias / total habilidades técnicas) * 100`, sin distinguir mayúsculas y ordenando de forma descendente.
+- Solo se consideran empleados con `activo = 1`.
+- Un candidato contratado no puede degradarse ni volver a contratarse.
+- Al contratar la última vacante, el requerimiento pasa a `completo`.
+- El acta requiere `password => required|current_password`; una contraseña incorrecta devuelve `Contraseña incorrecta` y no crea registros ni archivos.
+- La suite `PostulacionTest` cubre cálculo de coincidencia, transiciones de estado, límite de vacantes, carga de CV con webhook n8n simulado (`Http::fake`), descarga autenticada del CV, filtros y firma del acta.
+- CV y actas se guardan en el disco privado `local` y no requieren `storage:link`. La descarga se hace por rutas autenticadas con `Storage::download`, sin exponer `Storage::url`.
+  

@@ -250,6 +250,82 @@ class EmpleadoTest extends TestCase
             ->assertDontSee('fk_rol');
     }
 
+    public function test_profile_hides_management_actions_and_returns_to_the_requirement_when_coming_from_postulaciones(): void
+    {
+        $rol = $this->crearRol('Reclutador');
+        $empleado = $this->crearEmpleado($rol, [
+            'habilidades' => [
+                'tecnicas' => ['PHP', 'Laravel'],
+                'blandas' => ['Comunicación', 'Liderazgo'],
+            ],
+        ]);
+
+        $this->get(route('empleados.show', [
+            'empleado' => $empleado,
+            'from' => 'postulaciones',
+            'requerimiento' => 15,
+        ]))
+            ->assertOk()
+            ->assertSee('PHP')
+            ->assertSee('Laravel')
+            ->assertSee('Comunicación')
+            ->assertSee('Liderazgo')
+            ->assertSee(route('postulaciones.show', 15), false)
+            ->assertDontSee('Editar empleado')
+            ->assertDontSee('Deshabilitar');
+    }
+
+    public function test_person_profile_displays_all_skills_for_a_candidate_without_an_employee_record(): void
+    {
+        $persona = Persona::create([
+            'nombres' => 'Carla',
+            'apellidos' => 'Candidata',
+            'celular' => '911111111',
+            'correo' => 'carla@example.com',
+            'habilidades' => [
+                'tecnicas' => ['PHP', 'Laravel', 'MySQL'],
+                'blandas' => ['Comunicación', 'Trabajo en equipo', 'Liderazgo'],
+            ],
+        ]);
+
+        $this->get(route('empleados.persona.show', [
+            'persona' => $persona,
+            'from' => 'postulaciones',
+            'requerimiento' => 22,
+        ]))
+            ->assertOk()
+            ->assertSee('Carla Candidata')
+            ->assertSee('Candidato en proceso de selección')
+            ->assertSee('PHP')
+            ->assertSee('Laravel')
+            ->assertSee('MySQL')
+            ->assertSee('Comunicación')
+            ->assertSee('Trabajo en equipo')
+            ->assertSee('Liderazgo')
+            ->assertSee(route('postulaciones.show', 22), false)
+            ->assertSee(route('postulaciones.index'), false)
+            ->assertDontSee('Editar empleado')
+            ->assertDontSee('Deshabilitar');
+    }
+
+    public function test_person_profile_falls_back_to_the_postulaciones_directory_without_a_requirement(): void
+    {
+        $persona = Persona::create([
+            'nombres' => 'Diego',
+            'apellidos' => 'Externo',
+            'habilidades' => ['tecnicas' => ['PHP'], 'blandas' => []],
+        ]);
+
+        $this->get(route('empleados.persona.show', [
+            'persona' => $persona,
+            'from' => 'postulaciones',
+        ]))
+            ->assertOk()
+            ->assertSee(route('postulaciones.index'), false)
+            ->assertDontSee('Editar empleado')
+            ->assertDontSee('Deshabilitar');
+    }
+
     private function crearRol(string $nombre): Rol
     {
         return Rol::create(['nombre_rol' => $nombre]);

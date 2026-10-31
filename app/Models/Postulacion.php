@@ -7,7 +7,17 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Postulacion extends Model
 {
+    public const ESTADO_INICIAL = 'inicial';
+
+    public const ESTADO_EVALUADO = 'evaluado';
+
+    public const ESTADO_CONTRATADO = 'contratado';
+
     protected $table = 'postulacion';
+
+    protected $attributes = [
+        'estado' => self::ESTADO_INICIAL,
+    ];
 
     protected $fillable = [
         'fk_persona',
@@ -15,8 +25,23 @@ class Postulacion extends Model
         'fk_origen',
         'enlace_perfil',
         'doc_solicitud',
+        'fec_postulacion',
         'estado',
     ];
+
+    protected $casts = [
+        'fec_postulacion' => 'date',
+    ];
+
+    /**
+     * Assign the application date automatically when it is not provided.
+     */
+    protected static function booted(): void
+    {
+        static::creating(function (Postulacion $postulacion): void {
+            $postulacion->fec_postulacion ??= now()->toDateString();
+        });
+    }
 
     public function persona(): BelongsTo
     {
@@ -31,5 +56,23 @@ class Postulacion extends Model
     public function origen(): BelongsTo
     {
         return $this->belongsTo(OrigenCandidato::class, 'fk_origen');
+    }
+
+    public function estaEvaluada(): bool
+    {
+        return $this->estado === self::ESTADO_EVALUADO;
+    }
+
+    public function estaContratada(): bool
+    {
+        return $this->estado === self::ESTADO_CONTRATADO;
+    }
+
+    /**
+     * Determine whether the candidate is part of the visible selection panel.
+     */
+    public function scopeEnEvaluacion($query)
+    {
+        return $query->whereIn('estado', [self::ESTADO_EVALUADO, self::ESTADO_CONTRATADO]);
     }
 }

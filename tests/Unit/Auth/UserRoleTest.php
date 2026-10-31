@@ -22,7 +22,8 @@ class UserRoleTest extends TestCase
 
         $this->assertFalse($user->esAdmin());
         $this->assertTrue($user->esReclutador());
-        $this->assertTrue($user->puedeFirmar());
+        $this->assertFalse($user->puedeFirmar());
+        $this->assertTrue($user->puedeGestionarPostulaciones());
     }
 
     public function test_unknown_role_cannot_sign(): void
@@ -32,5 +33,6 @@ class UserRoleTest extends TestCase
         $this->assertFalse($user->esAdmin());
         $this->assertFalse($user->esReclutador());
         $this->assertFalse($user->puedeFirmar());
+        $this->assertFalse($user->puedeGestionarPostulaciones());
     }
 }

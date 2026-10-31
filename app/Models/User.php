@@ -47,10 +47,19 @@ class User extends Authenticatable
     }
 
     /**
-     * Determine whether the user is allowed to sign requirements.
+     * Determine whether the user is allowed to sign requirements and closing acts.
+     * Only administrators can sign.
      */
     public function puedeFirmar(): bool
     {
-        return $this->esReclutador() || $this->esAdmin();
+        return $this->esAdmin();
+    }
+
+    /**
+     * Determine whether the user can operate the recruitment pipeline.
+     */
+    public function puedeGestionarPostulaciones(): bool
+    {
+        return $this->esAdmin() || $this->esReclutador();
     }
 }

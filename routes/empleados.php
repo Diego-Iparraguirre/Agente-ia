@@ -12,6 +12,9 @@ Route::get('/empleados/crear', [EmpleadoController::class, 'create'])
 Route::post('/empleados', [EmpleadoController::class, 'store'])
     ->name('empleados.store');
 
+Route::get('/empleados/persona/{persona}', [EmpleadoController::class, 'showPersona'])
+    ->name('empleados.persona.show');
+
 Route::get('/empleados/{empleado}', [EmpleadoController::class, 'show'])
     ->name('empleados.show');
 
