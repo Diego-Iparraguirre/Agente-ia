@@ -51,14 +51,33 @@ class EscanearLinkedinJob implements ShouldQueue
     {
         $escaneo = $this->escaneo->fresh(['requerimiento']);
 
-        if (! $escaneo || ! in_array($escaneo->estado, [EscaneoLinkedin::EN_COLA, EscaneoLinkedin::EN_PROCESO], true)) {
+        // Cancelled or already finished scans are skipped.
+        if (! $escaneo || ! $escaneo->estaPendiente()) {
             return;
         }
 
-        $escaneo->forceFill([
-            'estado' => EscaneoLinkedin::EN_PROCESO,
-            'iniciado_at' => now(),
-        ])->save();
+        // A scan that waited too long (for example, the worker was started much later) is not executed.
+        if (! $escaneo->estaActivo()) {
+            $escaneo->finalizar(EscaneoLinkedin::FALLIDO, 'El escaneo expiró antes de iniciarse.');
+
+            return;
+        }
+
+        // Conditional update: a cancellation made at this exact moment is not overwritten.
+        $iniciado = EscaneoLinkedin::query()
+            ->whereKey($escaneo->getKey())
+            ->whereIn('estado', [EscaneoLinkedin::EN_COLA, EscaneoLinkedin::EN_PROCESO])
+            ->update([
+                'estado' => EscaneoLinkedin::EN_PROCESO,
+                'iniciado_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+        if ($iniciado === 0) {
+            return;
+        }
+
+        $escaneo->refresh();
 
         $requerimiento = $escaneo->requerimiento;
 
@@ -106,6 +125,11 @@ class EscanearLinkedinJob implements ShouldQueue
             return;
         }
 
+        // The user may have stopped the scan while n8n was working: discard the results.
+        if ($this->fueCancelado()) {
+            return;
+        }
+
         $candidatos = $normalizador->extraerListaCandidatos($respuesta->json());
 
         if (count($candidatos) === 0) {
@@ -130,10 +154,22 @@ class EscanearLinkedinJob implements ShouldQueue
      */
     public function failed(?Throwable $excepcion): void
     {
-        $this->escaneo->fresh()?->finalizar(
-            EscaneoLinkedin::FALLIDO,
-            'El escaneo de LinkedIn no pudo completarse. Intenta nuevamente.'
-        );
+        $escaneo = $this->escaneo->fresh();
+
+        if ($escaneo?->estaPendiente()) {
+            $escaneo->finalizar(
+                EscaneoLinkedin::FALLIDO,
+                'El escaneo de LinkedIn no pudo completarse. Intenta nuevamente.'
+            );
+        }
+    }
+
+    /**
+     * Whether the user stopped the scan from the interface.
+     */
+    private function fueCancelado(): bool
+    {
+        return $this->escaneo->fresh()?->estaCancelado() ?? true;
     }
 
     /**
@@ -144,6 +180,14 @@ class EscanearLinkedinJob implements ShouldQueue
     private function registrarCandidatos(Requerimiento $requerimiento, array $candidatos, NormalizadorCandidatos $normalizador): int
     {
         return DB::transaction(function () use ($requerimiento, $candidatos, $normalizador): int {
+            // Lock the scan row so a concurrent cancellation either happens before (nothing is
+            // registered) or after (the candidates were already saved) this transaction.
+            $estado = EscaneoLinkedin::query()->whereKey($this->escaneo->getKey())->lockForUpdate()->value('estado');
+
+            if ($estado === EscaneoLinkedin::CANCELADO) {
+                return 0;
+            }
+
             $origenId = OrigenCandidato::idPorNombre(OrigenCandidato::LINKEDIN);
             $registrados = 0;
 

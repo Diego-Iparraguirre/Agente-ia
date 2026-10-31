@@ -269,6 +269,41 @@ class PostulacionController extends Controller
     }
 
     /**
+     * Stop the running LinkedIn scan of the requirement.
+     * A queued scan never starts; a running one discards the n8n results.
+     */
+    public function cancelarEscaneoLinkedin(Request $request, Requerimiento $requerimiento): JsonResponse|RedirectResponse
+    {
+        $escaneo = DB::transaction(function () use ($requerimiento): ?EscaneoLinkedin {
+            $escaneo = EscaneoLinkedin::query()
+                ->where('fk_requerimiento', $requerimiento->getKey())
+                ->whereIn('estado', [EscaneoLinkedin::EN_COLA, EscaneoLinkedin::EN_PROCESO])
+                ->lockForUpdate()
+                ->latest('id')
+                ->first();
+
+            $escaneo?->finalizar(EscaneoLinkedin::CANCELADO, 'Escaneo de LinkedIn detenido.');
+
+            return $escaneo;
+        });
+
+        $mensaje = $escaneo
+            ? 'Escaneo de LinkedIn detenido. No se registrarán los perfiles de este escaneo.'
+            : 'No hay un escaneo de LinkedIn en curso para este requerimiento.';
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'mensaje' => $mensaje,
+                'escaneo' => $this->ultimoEscaneoLinkedin($requerimiento)?->aEstado(),
+            ], $escaneo ? 200 : 409);
+        }
+
+        return redirect()
+            ->route('postulaciones.show', ['requerimiento' => $requerimiento, 'tab' => 'linkedin'])
+            ->with('warning', $mensaje);
+    }
+
+    /**
      * Status of the latest LinkedIn scan, polled by the pipeline view.
      * When the scan has finished it also returns the refreshed LinkedIn table.
      */

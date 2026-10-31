@@ -47,7 +47,7 @@ Administrar el proceso de captación y evaluación de candidatos por requerimien
 
 5. **`escaneo_linkedin`**:
    - `id`, `fk_requerimiento` (cascade), `fk_user` (nullable).
-   - `estado`: `enum('en_cola', 'en_proceso', 'completado', 'fallido')`.
+   - `estado`: `enum('en_cola', 'en_proceso', 'completado', 'fallido', 'cancelado')`.
    - `registrados`: cantidad de perfiles registrados; `mensaje`: resultado mostrado al usuario.
    - `iniciado_at`, `finalizado_at`, `timestamps`.
 
@@ -93,6 +93,8 @@ Administrar el proceso de captación y evaluación de candidatos por requerimien
    - Mientras está activo: indicador giratorio en la pestaña, panel de progreso con el tiempo transcurrido, botón "Escaneando…" deshabilitado y etiqueta "Escaneando LinkedIn" en la card del directorio. El usuario puede seguir trabajando o navegar: el job continúa en el servidor.
    - La vista consulta `GET /postulaciones/{requerimiento}/linkedin/escaneo` cada 4 s. Al terminar, reemplaza la tabla de LinkedIn, actualiza el contador y muestra el resultado con `x-notification` (evento JS `notificar`).
    - El job no se reintenta automáticamente (`tries = 1`) para no duplicar el consumo de Tavily y del LLM.
+   - **Detener escaneo:** el panel de progreso incluye el botón "Detener escaneo" (`POST /postulaciones/{requerimiento}/linkedin/escaneo/cancelar`). Un escaneo en cola no llega a ejecutarse; uno en proceso descarta los perfiles devueltos por n8n (la ejecución en n8n termina por su cuenta). La cancelación es definitiva: el job nunca la sobrescribe.
+   - Un job que el worker toma después de la expiración no llama a n8n y se cierra como `fallido`.
    - **Requiere un worker de colas:** `composer dev` (incluye `queue:listen`) o `php artisan queue:work` junto al servidor. Sin worker el escaneo queda `en_cola` y la vista lo indica después de 20 s.
    - Botón superior "Escanear candidatos en LinkedIn". Dispara petición a n8n pasando habilidades técnicas del requerimiento.
    - n8n consulta la API externa, sintetiza hasta 5 perfiles en un solo llamado a LLM y retorna los datos a Laravel.
@@ -163,6 +165,7 @@ Administrar el proceso de captación y evaluación de candidatos por requerimien
 | GET | `/postulaciones/candidatos/{postulacion}/descargar-cv` | `postulaciones.cv.download` | Descarga autenticada del CV almacenado en el disco privado `local`. |
 | POST | `/postulaciones/{requerimiento}/linkedin/escanear` | `postulaciones.linkedin.escanear` | Solicita a n8n hasta 5 perfiles y los registra. |
 | GET | `/postulaciones/{requerimiento}/linkedin/escaneo` | `postulaciones.linkedin.estado` | Estado JSON del último escaneo; al finalizar incluye la tabla HTML de LinkedIn. |
+| POST | `/postulaciones/{requerimiento}/linkedin/escaneo/cancelar` | `postulaciones.linkedin.cancelar` | Detiene el escaneo en curso (JSON 200, o 409 si no hay ninguno). |
 | POST/PATCH | `/postulaciones/candidatos/{postulacion}/estado` | `postulaciones.cambiarEstado` | Alterna entre `inicial` y `evaluado`. |
 | POST | `/postulaciones/candidatos/{postulacion}/contratar` | `postulaciones.contratar` | Contrata respetando las vacantes y cierra el requerimiento. |
 | POST | `/postulaciones/{requerimiento}/acta` | `postulaciones.acta` | Solo admin. Valida la contraseña; emite el acta única (PDF + SHA-256) o descarga la existente. |

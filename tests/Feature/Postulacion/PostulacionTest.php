@@ -539,6 +539,83 @@ class PostulacionTest extends TestCase
             ->assertJsonMissingPath('tabla');
     }
 
+    public function test_a_queued_linkedin_scan_can_be_stopped_and_never_runs(): void
+    {
+        Queue::fake();
+        Http::fake();
+
+        $requerimiento = $this->crearRequerimiento();
+        config(['services.n8n.postulaciones_linkedin_webhook_url' => 'https://n8n.test/webhook/linkedin']);
+
+        $this->post(route('postulaciones.linkedin.escanear', $requerimiento));
+        $escaneo = EscaneoLinkedin::query()->firstOrFail();
+
+        $this->get(route('postulaciones.show', $requerimiento))
+            ->assertOk()
+            ->assertSee('Detener escaneo');
+
+        $this->postJson(route('postulaciones.linkedin.cancelar', $requerimiento))
+            ->assertOk()
+            ->assertJsonPath('escaneo.estado', EscaneoLinkedin::CANCELADO)
+            ->assertJsonPath('escaneo.activo', false)
+            ->assertJsonPath('mensaje', 'Escaneo de LinkedIn detenido. No se registrarán los perfiles de este escaneo.');
+
+        // When the worker finally picks the job, it is skipped without calling n8n.
+        app()->call([new EscanearLinkedinJob($escaneo), 'handle']);
+
+        Http::assertNothingSent();
+        $this->assertSame(EscaneoLinkedin::CANCELADO, $escaneo->fresh()->estado);
+
+        // Nothing left to stop, and a new scan can be started right away.
+        $this->postJson(route('postulaciones.linkedin.cancelar', $requerimiento))->assertStatus(409);
+
+        $this->post(route('postulaciones.linkedin.escanear', $requerimiento))
+            ->assertSessionHas('success');
+        $this->assertDatabaseCount('escaneo_linkedin', 2);
+    }
+
+    public function test_results_of_a_scan_cancelled_while_running_are_discarded(): void
+    {
+        $requerimiento = $this->crearRequerimiento();
+        config(['services.n8n.postulaciones_linkedin_webhook_url' => 'https://n8n.test/webhook/linkedin']);
+
+        $escaneo = EscaneoLinkedin::create(['fk_requerimiento' => $requerimiento->id]);
+
+        // Simulate the user pressing "Detener" while n8n is still working.
+        Http::fake(function () use ($escaneo) {
+            $escaneo->fresh()->finalizar(EscaneoLinkedin::CANCELADO, 'Escaneo de LinkedIn detenido.');
+
+            return Http::response(['candidatos' => [
+                ['nombre' => 'Alexandra Vegas', 'linkedin_url' => 'https://pe.linkedin.com/in/alexandravegas'],
+            ]]);
+        });
+
+        app()->call([new EscanearLinkedinJob($escaneo), 'handle']);
+
+        $this->assertSame(EscaneoLinkedin::CANCELADO, $escaneo->fresh()->estado);
+        $this->assertSame('Escaneo de LinkedIn detenido.', $escaneo->fresh()->mensaje);
+        $this->assertDatabaseCount('postulacion', 0);
+    }
+
+    public function test_a_job_picked_up_after_expiration_is_not_executed(): void
+    {
+        Http::fake();
+
+        $requerimiento = $this->crearRequerimiento();
+        config(['services.n8n.postulaciones_linkedin_webhook_url' => 'https://n8n.test/webhook/linkedin']);
+
+        $escaneo = EscaneoLinkedin::create(['fk_requerimiento' => $requerimiento->id]);
+        EscaneoLinkedin::query()->whereKey($escaneo->id)->update([
+            'updated_at' => now()->subMinutes(EscaneoLinkedin::MINUTOS_EXPIRACION + 5),
+        ]);
+
+        app()->call([new EscanearLinkedinJob($escaneo->fresh()), 'handle']);
+
+        Http::assertNothingSent();
+        $this->assertSame(EscaneoLinkedin::FALLIDO, $escaneo->fresh()->estado);
+        $this->assertSame('El escaneo expiró antes de iniciarse.', $escaneo->fresh()->mensaje);
+    }
+
     public function test_expired_linkedin_scans_do_not_block_a_new_scan(): void
     {
         Queue::fake();

@@ -27,6 +27,9 @@ Route::post('/postulaciones/{requerimiento}/linkedin/escanear', [PostulacionCont
 Route::get('/postulaciones/{requerimiento}/linkedin/escaneo', [PostulacionController::class, 'estadoEscaneoLinkedin'])
     ->name('postulaciones.linkedin.estado');
 
+Route::post('/postulaciones/{requerimiento}/linkedin/escaneo/cancelar', [PostulacionController::class, 'cancelarEscaneoLinkedin'])
+    ->name('postulaciones.linkedin.cancelar');
+
 Route::match(['post', 'patch'], '/postulaciones/candidatos/{postulacion}/estado', [PostulacionController::class, 'cambiarEstado'])
     ->name('postulaciones.cambiarEstado');
 

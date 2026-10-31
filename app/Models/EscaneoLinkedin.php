@@ -16,6 +16,8 @@ class EscaneoLinkedin extends Model
 
     public const FALLIDO = 'fallido';
 
+    public const CANCELADO = 'cancelado';
+
     /**
      * Minutes after which an unfinished scan is considered abandoned
      * (for example, when no queue worker picked it up).
@@ -67,7 +69,7 @@ class EscaneoLinkedin extends Model
 
     public function estaActivo(): bool
     {
-        return in_array($this->estado, [self::EN_COLA, self::EN_PROCESO], true)
+        return $this->estaPendiente()
             && $this->updated_at?->greaterThanOrEqualTo(now()->subMinutes(self::MINUTOS_EXPIRACION)) === true;
     }
 
@@ -81,11 +83,31 @@ class EscaneoLinkedin extends Model
         return $this->estado === self::FALLIDO;
     }
 
+    public function estaCancelado(): bool
+    {
+        return $this->estado === self::CANCELADO;
+    }
+
+    /**
+     * Whether the scan is still queued or running, regardless of expiration.
+     */
+    public function estaPendiente(): bool
+    {
+        return in_array($this->estado, [self::EN_COLA, self::EN_PROCESO], true);
+    }
+
     /**
      * Mark the scan as finished with the given state and message.
      */
     public function finalizar(string $estado, string $mensaje, int $registrados = 0): void
     {
+        // A cancellation made by the user is final and is never overwritten by the job.
+        if ($estado !== self::CANCELADO && $this->newQuery()->whereKey($this->getKey())->where('estado', self::CANCELADO)->exists()) {
+            $this->refresh();
+
+            return;
+        }
+
         $this->forceFill([
             'estado' => $estado,
             'mensaje' => mb_substr($mensaje, 0, 255),

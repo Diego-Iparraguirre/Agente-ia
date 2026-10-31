@@ -96,6 +96,8 @@
             panelUrl: @js(route('postulaciones.evaluados', $requerimiento)),
             escaneo: @js($estadoEscaneo),
             escaneoUrl: @js(route('postulaciones.linkedin.estado', $requerimiento)),
+            cancelarUrl: @js(route('postulaciones.linkedin.cancelar', $requerimiento)),
+            deteniendo: false,
             linkedinTotal: @js($linkedin->count()),
             segundosEscaneo: 0,
             sondeo: null,
@@ -120,6 +122,38 @@
                 clearInterval(this.reloj);
                 this.sondeo = null;
                 this.reloj = null;
+            },
+            async detenerEscaneo() {
+                if (this.deteniendo) {
+                    return;
+                }
+
+                this.deteniendo = true;
+
+                try {
+                    const respuesta = await fetch(this.cancelarUrl, {
+                        method: 'POST',
+                        headers: {
+                            'Accept': 'application/json',
+                            'X-Requested-With': 'XMLHttpRequest',
+                            'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]')?.content ?? '',
+                        },
+                    });
+                    const datos = await respuesta.json();
+
+                    this.escaneo = datos.escaneo;
+                    this.detenerSondeo();
+
+                    window.dispatchEvent(new CustomEvent('notificar', {
+                        detail: { tipo: 'warning', mensaje: datos.mensaje },
+                    }));
+                } catch (error) {
+                    window.dispatchEvent(new CustomEvent('notificar', {
+                        detail: { tipo: 'error', mensaje: 'No se pudo detener el escaneo. Intenta nuevamente.' },
+                    }));
+                } finally {
+                    this.deteniendo = false;
+                }
             },
             async consultarEscaneo() {
                 try {
@@ -154,7 +188,7 @@
 
                     const tipo = this.escaneo?.estado === 'fallido'
                         ? 'error'
-                        : (this.escaneo?.registrados > 0 ? 'success' : 'warning');
+                        : (this.escaneo?.estado === 'completado' && this.escaneo?.registrados > 0 ? 'success' : 'warning');
 
                     window.dispatchEvent(new CustomEvent('notificar', {
                         detail: { tipo, mensaje: this.escaneo?.mensaje ?? 'El escaneo de LinkedIn finalizó.' },
@@ -419,6 +453,18 @@
                                     El escaneo aún no ha comenzado. Verifica que el procesador de tareas esté activo (<code>composer dev</code> o <code>php artisan queue:work</code>).
                                 </p>
                             </div>
+
+                            <form
+                                method="POST"
+                                action="{{ route('postulaciones.linkedin.cancelar', $requerimiento) }}"
+                                x-on:submit.prevent="detenerEscaneo()"
+                                class="shrink-0"
+                            >
+                                @csrf
+                                <x-button type="submit" variant="secondary" size="sm" x-bind:disabled="deteniendo">
+                                    <span x-text="deteniendo ? 'Deteniendo…' : 'Detener escaneo'">Detener escaneo</span>
+                                </x-button>
+                            </form>
                         </div>
 
                         <div x-ref="tablaLinkedin">
