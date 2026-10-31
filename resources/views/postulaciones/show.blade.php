@@ -46,6 +46,8 @@
                 variant="success"
                 :action="route('postulaciones.acta', $requerimiento)"
                 :open="$actaModalAbierta"
+                descarga
+                x-on:descarga-completada.window="$el.querySelector('[data-etiqueta-acta]')?.replaceChildren('Descargar acta')"
                 trigger-size="sm"
             >
                 <x-slot name="body">
@@ -69,10 +71,11 @@
                             ])
                         >
                         <x-input-error :messages="$errors->get('password')" class="mt-1" />
+                        <p x-show="errores.password" x-text="errores.password?.[0]" class="mt-1 text-xs text-red-600" style="display: none;"></p>
                     </div>
                 </x-slot>
 
-                {{ $acta ? 'Descargar acta' : 'Generar acta' }}
+                <span data-etiqueta-acta>{{ $acta ? 'Descargar acta' : 'Generar acta' }}</span>
             </x-confirm-modal>
         @elseif ($requerimiento->estaCompleto())
             <x-button variant="success" size="sm" disabled title="Solo un administrador puede emitir el acta">

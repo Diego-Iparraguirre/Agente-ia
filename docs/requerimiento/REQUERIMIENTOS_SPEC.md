@@ -82,7 +82,14 @@ Gestionar el ciclo de vida de los requerimientos de personal: creación asistida
 
 ### B. Gestión y Listado (`index.blade.php`)
 - Tabla estructurada con: Título, Vacantes, Departamento, Reclutador, Fecha Límite, Estado, Acciones.
-- La columna Acciones contiene solo botones (Ver, y en los pendientes Editar, Eliminar y Aprobar y firmar) en una sola fila (`flex-nowrap`); el estado se muestra únicamente en la columna Estado.
+- La columna Acciones contiene solo botones, alineados a la izquierda: Ver, Editar y Eliminar en una fila (`flex-nowrap`) y "Aprobar y firmar" debajo, para dejar más ancho al título. El estado se muestra únicamente en la columna Estado.
+- **Búsqueda y filtros acumulables** (GET, conservados en la paginación):
+  - `q`: busca en el título y en los nombres/apellidos del reclutador. Cada palabra debe coincidir en alguno de esos campos.
+  - Pills de estado: Todos / Pendientes / Firmados / Completos (`estado`).
+  - Select de departamento (`departamento`).
+  - Rango de fecha límite (`desde` / `hasta`).
+  - Los valores inválidos se ignoran. "Limpiar filtros" vuelve al listado completo.
+- **Formulario de creación/edición:** el título del puesto tiene su propia tarjeta ("Título del puesto", con el badge "Asistido por IA"), separada de "Datos generales", igual que el "Perfil de competencias".
 - **Lógica de botones por fila:**
   - **Si NO está firmado:**
     - Botón `Ver` (lleva a `show`).

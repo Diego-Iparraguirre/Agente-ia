@@ -139,7 +139,7 @@ Administrar el proceso de captación y evaluación de candidatos por requerimien
 ### C. Acta de Cierre y Firma Digital
 - Botón "Generar Acta de Contratación" (activo únicamente cuando el requerimiento está `completo`).
 - Solo el rol `admin` (`puedeFirmar()`) puede emitir el acta; para el resto el botón aparece deshabilitado y la ruta responde 403.
-- Modal de confirmación que solicita contraseña del administrador (`current_password`).
+- Modal de confirmación que solicita contraseña del administrador (`current_password`). Usa `x-confirm-modal` con la prop `descarga`: el formulario se envía en segundo plano. Si la contraseña es incorrecta, el error se muestra dentro del modal sin recargar. Si es válida, se descarga el PDF, el modal se cierra, aparece una notificación de éxito y el botón pasa a "Descargar acta".
 - **Acta única:** si el requerimiento ya tiene acta, el botón pasa a "Descargar acta" y la ruta entrega la existente sin crear otro registro ni otro hash. Si el PDF almacenado falta, se regenera para la misma acta.
 - Generación de PDF institucional con:
   * Encabezado corporativo, datos del requerimiento y reclutador.

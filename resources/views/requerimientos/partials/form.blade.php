@@ -45,56 +45,65 @@
 
         <div class="grid grid-cols-1 gap-8 lg:grid-cols-12">
             <div class="space-y-6 lg:col-span-7">
-                <x-card title="Datos generales" description="Información básica del puesto solicitado.">
-                    <div class="space-y-6">
-                        <div>
-                            <label for="titulo" class="{{ $labelClass }}">
-                                Título del puesto <span class="text-red-600">*</span>
-                            </label>
-                            <input
-                                id="titulo"
-                                name="titulo"
-                                type="text"
-                                x-model="titulo"
-                                maxlength="60"
-                                @input="tituloAutocompletado = false"
-                                value="{{ $tituloInicial }}"
-                                placeholder="Ej. Desarrollador Backend Senior"
-                                required
-                                @class([$inputClass, $errorClass => $errors->has('titulo')])
-                            >
-                            <p class="mt-1 text-xs text-stone-500">
-                                Máximo 60 caracteres. El asistente puede sugerirlo y puedes editarlo antes de guardar.
-                            </p>
+                <x-card
+                    title="Título del puesto"
+                    description="Nombre con el que se publicará la vacante."
+                >
+                    <x-slot name="actions">
+                        <x-badge variant="info">Asistido por IA</x-badge>
+                    </x-slot>
 
-                            <div
-                                x-show="tituloSugerido !== ''"
-                                class="mt-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900"
-                                style="display: none;"
-                            >
-                                <div class="flex flex-wrap items-center justify-between gap-2">
-                                    <p>
-                                        Sugerencia del asistente:
-                                        <span class="font-medium" x-text="tituloSugerido"></span>
-                                    </p>
+                    <div>
+                        <label for="titulo" class="{{ $labelClass }}">
+                            Título del puesto <span class="text-red-600">*</span>
+                        </label>
+                        <input
+                            id="titulo"
+                            name="titulo"
+                            type="text"
+                            x-model="titulo"
+                            maxlength="60"
+                            @input="tituloAutocompletado = false"
+                            value="{{ $tituloInicial }}"
+                            placeholder="Ej. Desarrollador Backend Senior"
+                            required
+                            @class([$inputClass, $errorClass => $errors->has('titulo')])
+                        >
+                        <p class="mt-1 text-xs text-stone-500">
+                            Máximo 60 caracteres. El asistente puede sugerirlo y puedes editarlo antes de guardar.
+                        </p>
 
-                                    <x-button variant="secondary" size="sm" type="button" @click="usarTituloSugerido">
-                                        Usar sugerencia
-                                    </x-button>
-                                </div>
+                        <div
+                            x-show="tituloSugerido !== ''"
+                            class="mt-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+                            style="display: none;"
+                        >
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <p>
+                                    Sugerencia del asistente:
+                                    <span class="font-medium" x-text="tituloSugerido"></span>
+                                </p>
+
+                                <x-button variant="secondary" size="sm" type="button" @click="usarTituloSugerido">
+                                    Usar sugerencia
+                                </x-button>
                             </div>
-
-                            <p
-                                x-show="tituloAutocompletado"
-                                class="mt-1 text-xs text-emerald-700"
-                                style="display: none;"
-                            >
-                                Título sugerido por el asistente. Puedes editarlo antes de guardar.
-                            </p>
-
-                            <x-input-error :messages="$errors->get('titulo')" class="mt-1" />
                         </div>
 
+                        <p
+                            x-show="tituloAutocompletado"
+                            class="mt-1 text-xs text-emerald-700"
+                            style="display: none;"
+                        >
+                            Título sugerido por el asistente. Puedes editarlo antes de guardar.
+                        </p>
+
+                        <x-input-error :messages="$errors->get('titulo')" class="mt-1" />
+                    </div>
+                </x-card>
+
+                <x-card title="Datos generales" description="Vacantes, plazos y responsables del puesto solicitado.">
+                    <div class="space-y-6">
                         <div class="grid grid-cols-1 gap-6 sm:grid-cols-2">
                             <div>
                                 <label for="cantidad_vacantes" class="{{ $labelClass }}">

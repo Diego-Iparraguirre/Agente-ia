@@ -121,6 +121,7 @@ Para mantener la estética corporativa y no utilizar ventanas emergentes nativas
 | `trigger-variant` | Igual a `variant` | Variante visual del botón disparador. |
 | `trigger-size` | `md` | Tamaño del botón disparador: `sm` o `md`. |
 | `open` | `false` | Abre el modal al renderizar; útil para reabrir tras errores de validación. |
+| `descarga` | `false` | Envía el formulario con `fetch` y descarga el archivo devuelto. El modal se cierra solo cuando el servidor acepta la operación; los errores de validación (JSON 422) quedan disponibles como `errores.campo` dentro del slot `body`, y los generales se muestran en el modal. Al terminar emite el evento `descarga-completada` en `window`. |
 
 El slot `body` se renderiza dentro del `<form>` del modal, por lo que los campos adicionales se envían junto con la acción confirmada.
 

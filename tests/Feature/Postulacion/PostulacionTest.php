@@ -856,6 +856,36 @@ class PostulacionTest extends TestCase
             ->assertSee('Iniciar escaneo');
     }
 
+    public function test_closing_act_modal_downloads_in_the_background_and_reports_errors_as_json(): void
+    {
+        $requerimiento = $this->crearRequerimiento(['estado' => 'completo', 'cantidad_vacantes' => 1]);
+        $this->crearPostulacion($requerimiento, OrigenCandidato::CV, Postulacion::ESTADO_CONTRATADO);
+
+        $this->actingAs(User::factory()->admin()->create());
+
+        // The act modal submits in the background so it can close after the download.
+        $this->get(route('postulaciones.show', $requerimiento))
+            ->assertOk()
+            ->assertSee('enviarDescarga($el)', false)
+            ->assertSee('data-etiqueta-acta', false);
+
+        // A wrong password returns JSON errors that stay inside the modal.
+        $this->postJson(route('postulaciones.acta', $requerimiento), ['password' => 'incorrecta'])
+            ->assertStatus(422)
+            ->assertJsonPath('errors.password.0', 'Contraseña incorrecta');
+
+        $this->assertDatabaseCount('acta_contratacion', 0);
+
+        // The right password returns the PDF to download.
+        $this->post(route('postulaciones.acta', $requerimiento), ['password' => 'password'], [
+            'Accept' => 'application/json',
+            'X-Requested-With' => 'XMLHttpRequest',
+        ])
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf')
+            ->assertDownload('acta_requerimiento_'.$requerimiento->id.'.pdf');
+    }
+
     public function test_only_admins_can_issue_the_closing_act(): void
     {
         $requerimiento = $this->crearRequerimiento(['estado' => 'completo', 'cantidad_vacantes' => 1]);
