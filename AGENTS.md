@@ -89,7 +89,7 @@ El módulo de Empleados sigue el estándar completo: requests en `app/Http/Reque
 - Usar los helpers `esAdmin()`, `esReclutador()`, `puedeFirmar()` y `puedeGestionarPostulaciones()` del modelo `User` para autorización por rol; no comparar strings de rol directamente en controladores o vistas.
 - Solo el rol `admin` firma requerimientos, emite actas de contratación y elimina requerimientos pendientes; la interfaz oculta esas acciones al resto de roles y el backend responde 403.
 - Los documentos con datos personales o firmados (CV, PDF de requerimientos y actas) se guardan en el disco privado `local` (`storage/app/private`) y solo se entregan mediante rutas autenticadas. Los archivos heredados en el disco `public` siguen siendo descargables como respaldo.
-- Las acciones del pipeline de postulaciones (avanzar, subir CV, escanear LinkedIn, cambiar estado, contratar) solo se permiten sobre requerimientos en estado `firmado`; en otro estado responden 422.
+- Las acciones del pipeline de postulaciones (avanzar, subir CV, escanear LinkedIn, cambiar estado, contratar) solo se permiten sobre requerimientos en estado `firmado`; en otro estado redirigen a la página anterior con un aviso `warning` mostrado por `x-notification` (las peticiones JSON reciben 422 con `message`). No usar `abort()` para reglas de negocio que el usuario puede provocar desde la interfaz.
 - Cada requerimiento tiene como máximo un acta de contratación; las emisiones posteriores descargan la existente.
 - Mantener `empleado.activo` con default `true` tanto en la base de datos como en el modelo.
 - La baja de empleados es lógica: usar `PATCH /empleados/{empleado}/deshabilitar` y nunca eliminar registros de `persona` o `empleado`.

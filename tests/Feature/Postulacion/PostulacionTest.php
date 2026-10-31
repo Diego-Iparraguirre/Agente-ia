@@ -140,7 +140,9 @@ class PostulacionTest extends TestCase
         $this->assertSame(Postulacion::ESTADO_CONTRATADO, $segunda->fresh()->estado);
         $this->assertSame('completo', $requerimiento->fresh()->estado);
 
-        $this->post(route('postulaciones.contratar', $tercera))->assertStatus(422);
+        $this->post(route('postulaciones.contratar', $tercera))
+            ->assertRedirect()
+            ->assertSessionHas('warning', 'El requerimiento ya cubrió todas sus vacantes. El proceso de postulación está cerrado.');
         $this->assertSame(Postulacion::ESTADO_EVALUADO, $tercera->fresh()->estado);
 
         $this->post(route('postulaciones.cambiarEstado', $segunda))
@@ -451,24 +453,64 @@ class PostulacionTest extends TestCase
             ->assertDownload('cv_'.$postulacion->id.'.pdf');
     }
 
-    public function test_pipeline_actions_are_rejected_for_unsigned_requirements(): void
+    public function test_pipeline_actions_on_unsigned_requirements_redirect_with_a_warning(): void
     {
         $requerimiento = $this->crearRequerimiento(['estado' => 'pendiente', 'cantidad_vacantes' => 1]);
         $evaluada = $this->crearPostulacion($requerimiento, OrigenCandidato::CV, Postulacion::ESTADO_EVALUADO);
         $interno = $this->crearEmpleado(['nombres' => 'Iván', 'apellidos' => 'Interno', 'correo' => 'ivan@example.com'], ['PHP']);
 
-        $this->post(route('postulaciones.contratar', $evaluada))->assertStatus(422);
-        $this->post(route('postulaciones.cambiarEstado', $evaluada))->assertStatus(422);
-        $this->post(route('postulaciones.internos.avanzar', [$requerimiento, $interno]))->assertStatus(422);
-        $this->post(route('postulaciones.cv.store', $requerimiento), [
-            'cv' => UploadedFile::fake()->create('curriculum.pdf', 200, 'application/pdf'),
-        ])->assertStatus(422);
-        $this->post(route('postulaciones.linkedin.escanear', $requerimiento))->assertStatus(422);
+        $aviso = 'El requerimiento aún no está firmado. Debe aprobarse y firmarse antes de registrar postulaciones.';
+        $origen = route('postulaciones.show', $requerimiento);
+
+        $peticiones = [
+            fn () => $this->from($origen)->post(route('postulaciones.contratar', $evaluada)),
+            fn () => $this->from($origen)->post(route('postulaciones.cambiarEstado', $evaluada)),
+            fn () => $this->from($origen)->post(route('postulaciones.internos.avanzar', [$requerimiento, $interno])),
+            fn () => $this->from($origen)->post(route('postulaciones.cv.store', $requerimiento), [
+                'cv' => UploadedFile::fake()->create('curriculum.pdf', 200, 'application/pdf'),
+            ]),
+            fn () => $this->from($origen)->post(route('postulaciones.linkedin.escanear', $requerimiento)),
+        ];
+
+        foreach ($peticiones as $peticion) {
+            $peticion()
+                ->assertRedirect($origen)
+                ->assertSessionHas('warning', $aviso);
+        }
+
+        // The warning is rendered through the institutional notification component.
+        $this->get($origen)->assertOk()->assertSee($aviso);
+
+        $this->postJson(route('postulaciones.cambiarEstado', $evaluada))
+            ->assertStatus(422)
+            ->assertJsonPath('message', $aviso);
 
         $this->assertSame(Postulacion::ESTADO_EVALUADO, $evaluada->fresh()->estado);
         $this->assertSame('pendiente', $requerimiento->fresh()->estado);
         $this->assertDatabaseCount('postulacion', 1);
         $this->assertSame([], Storage::disk('local')->allFiles('curriculums'));
+    }
+
+    public function test_pipeline_page_warns_and_disables_actions_for_unsigned_requirements(): void
+    {
+        $requerimiento = $this->crearRequerimiento(['estado' => 'pendiente']);
+        $this->crearPostulacion($requerimiento, OrigenCandidato::CV, Postulacion::ESTADO_EVALUADO);
+
+        $this->get(route('postulaciones.show', $requerimiento))
+            ->assertOk()
+            ->assertSee('El requerimiento aún no está firmado.')
+            ->assertSee('Las acciones de postulación están deshabilitadas.')
+            ->assertSee(route('requerimientos.show', $requerimiento), false)
+            ->assertDontSee('Iniciar escaneo')
+            ->assertDontSee(route('postulaciones.contratar', Postulacion::query()->first()), false);
+
+        $firmado = $this->crearRequerimiento(['titulo' => 'Puesto Firmado', 'estado' => 'firmado']);
+        $this->crearPostulacion($firmado, OrigenCandidato::CV, Postulacion::ESTADO_EVALUADO, ['correo' => 'otro@example.com']);
+
+        $this->get(route('postulaciones.show', $firmado))
+            ->assertOk()
+            ->assertDontSee('Las acciones de postulación están deshabilitadas.')
+            ->assertSee('Iniciar escaneo');
     }
 
     public function test_only_admins_can_issue_the_closing_act(): void

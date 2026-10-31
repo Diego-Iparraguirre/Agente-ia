@@ -52,7 +52,7 @@
                                 <x-badge variant="success">Evaluado</x-badge>
                             @endif
 
-                            @if ($postulacion->estaEvaluada() && ! $puedeContratar)
+                            @if ($postulacion->estaEvaluada() && $vacantesDisponibles === 0)
                                 <span class="text-[11px] font-medium text-amber-900">Cupo completo</span>
                             @endif
                         </div>
@@ -61,7 +61,7 @@
                             <div class="mt-3 flex flex-wrap items-center gap-2">
                                 <form method="POST" action="{{ route('postulaciones.cambiarEstado', $postulacion) }}">
                                     @csrf
-                                    <x-button type="submit" variant="secondary" size="sm">Degradar</x-button>
+                                    <x-button type="submit" variant="secondary" size="sm" :disabled="! $pipelineAbierto" :title="$avisoPipeline">Degradar</x-button>
                                 </form>
 
                                 @if ($puedeContratar)
@@ -76,8 +76,8 @@
                                         Contratar
                                     </x-confirm-modal>
                                 @else
-                                    <x-button type="button" variant="secondary" size="sm" disabled>
-                                        Sin vacantes
+                                    <x-button type="button" variant="secondary" size="sm" disabled :title="$avisoPipeline">
+                                        {{ $vacantesDisponibles === 0 ? 'Sin vacantes' : 'Contratar' }}
                                     </x-button>
                                 @endif
                             </div>

@@ -82,7 +82,7 @@
                             <form method="POST" action="{{ route('postulaciones.internos.avanzar', [$requerimiento, $candidato['empleado']]) }}">
                                 @csrf
                                 <input type="hidden" name="tab" value="internos">
-                                <x-button type="submit" variant="success" size="sm">
+                                <x-button type="submit" variant="success" size="sm" :disabled="! $pipelineAbierto" :title="$avisoPipeline">
                                     Avanzar
                                 </x-button>
                             </form>

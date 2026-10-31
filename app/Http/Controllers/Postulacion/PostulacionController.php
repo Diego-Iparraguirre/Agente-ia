@@ -115,7 +115,9 @@ class PostulacionController extends Controller
      */
     public function avanzarInterno(Requerimiento $requerimiento, Empleado $empleado): RedirectResponse
     {
-        $this->asegurarPipelineAbierto($requerimiento);
+        if ($aviso = $this->avisoPipelineCerrado($requerimiento)) {
+            return back()->with('warning', $aviso);
+        }
 
         $empleado->load('persona');
 
@@ -146,7 +148,9 @@ class PostulacionController extends Controller
      */
     public function subirCv(SubirCvRequest $request, Requerimiento $requerimiento): RedirectResponse
     {
-        $this->asegurarPipelineAbierto($requerimiento);
+        if ($aviso = $this->avisoPipelineCerrado($requerimiento)) {
+            return back()->with('warning', $aviso);
+        }
 
         $archivo = $request->file('cv');
         $ruta = $archivo->store('curriculums', self::DISCO);
@@ -212,7 +216,9 @@ class PostulacionController extends Controller
      */
     public function escanearLinkedin(Requerimiento $requerimiento): RedirectResponse
     {
-        $this->asegurarPipelineAbierto($requerimiento);
+        if ($aviso = $this->avisoPipelineCerrado($requerimiento)) {
+            return back()->with('warning', $aviso);
+        }
 
         $url = config('services.n8n.postulaciones_linkedin_webhook_url');
 
@@ -303,7 +309,11 @@ class PostulacionController extends Controller
                 : back()->with('error', $mensaje);
         }
 
-        $this->asegurarPipelineAbierto($postulacion->requerimiento);
+        if ($aviso = $this->avisoPipelineCerrado($postulacion->requerimiento)) {
+            return $request->expectsJson()
+                ? response()->json(['message' => $aviso], 422)
+                : back()->with('warning', $aviso);
+        }
 
         $nuevoEstado = $postulacion->estaEvaluada()
             ? Postulacion::ESTADO_INICIAL
@@ -331,12 +341,15 @@ class PostulacionController extends Controller
      */
     public function contratar(Request $request, Postulacion $postulacion): RedirectResponse
     {
-        DB::transaction(function () use ($postulacion): void {
+        // The transaction returns a warning message when the hire cannot proceed.
+        $aviso = DB::transaction(function () use ($postulacion): ?string {
             $requerimiento = Requerimiento::query()
                 ->lockForUpdate()
                 ->findOrFail($postulacion->fk_requerimiento);
 
-            $this->asegurarPipelineAbierto($requerimiento);
+            if ($aviso = $this->avisoPipelineCerrado($requerimiento)) {
+                return $aviso;
+            }
 
             // Re-read the application under the lock to avoid acting on stale state.
             $postulacion = Postulacion::query()
@@ -344,11 +357,11 @@ class PostulacionController extends Controller
                 ->findOrFail($postulacion->getKey());
 
             if ($postulacion->estaContratada()) {
-                abort(422, 'El candidato ya fue contratado.');
+                return 'El candidato ya fue contratado.';
             }
 
             if (! $postulacion->estaEvaluada()) {
-                abort(422, 'Solo los candidatos evaluados pueden ser contratados.');
+                return 'Solo los candidatos evaluados pueden ser contratados.';
             }
 
             $contratados = Postulacion::query()
@@ -356,18 +369,22 @@ class PostulacionController extends Controller
                 ->where('estado', Postulacion::ESTADO_CONTRATADO)
                 ->count();
 
-            abort_if(
-                $contratados >= $requerimiento->cantidad_vacantes,
-                422,
-                'Límite de vacantes alcanzado.'
-            );
+            if ($contratados >= $requerimiento->cantidad_vacantes) {
+                return 'Límite de vacantes alcanzado.';
+            }
 
             $postulacion->update(['estado' => Postulacion::ESTADO_CONTRATADO]);
 
             if (($contratados + 1) >= $requerimiento->cantidad_vacantes) {
                 $requerimiento->update(['estado' => 'completo']);
             }
+
+            return null;
         });
+
+        if ($aviso !== null) {
+            return back()->with('warning', $aviso);
+        }
 
         return back()->with('success', 'Candidato contratado. El requerimiento se actualizó según las vacantes cubiertas.');
     }
@@ -475,15 +492,16 @@ class PostulacionController extends Controller
     }
 
     /**
-     * Abort when the requirement is not signed or its vacancies are already closed.
+     * Warning message when the pipeline is closed for the requirement, or null when it is open.
+     * The pipeline only accepts changes while the requirement is signed and has open vacancies.
      */
-    private function asegurarPipelineAbierto(Requerimiento $requerimiento): void
+    private function avisoPipelineCerrado(Requerimiento $requerimiento): ?string
     {
-        abort_unless(
-            $requerimiento->estado === 'firmado',
-            422,
-            'El pipeline solo está disponible para requerimientos firmados con vacantes abiertas.'
-        );
+        return match ($requerimiento->estado) {
+            'firmado' => null,
+            'completo' => 'El requerimiento ya cubrió todas sus vacantes. El proceso de postulación está cerrado.',
+            default => 'El requerimiento aún no está firmado. Debe aprobarse y firmarse antes de registrar postulaciones.',
+        };
     }
 
     /**
@@ -623,12 +641,15 @@ class PostulacionController extends Controller
 
         $contratados = $evaluados->where('estado', Postulacion::ESTADO_CONTRATADO)->count();
         $vacantesDisponibles = max(0, (int) $requerimiento->cantidad_vacantes - $contratados);
+        $avisoPipeline = $this->avisoPipelineCerrado($requerimiento);
 
         return [
             'evaluados' => $evaluados,
             'contratados' => $contratados,
             'vacantesDisponibles' => $vacantesDisponibles,
-            'puedeContratar' => $vacantesDisponibles > 0 && ! $requerimiento->estaCompleto(),
+            'pipelineAbierto' => $avisoPipeline === null,
+            'avisoPipeline' => $avisoPipeline,
+            'puedeContratar' => $vacantesDisponibles > 0 && $avisoPipeline === null,
         ];
     }
 

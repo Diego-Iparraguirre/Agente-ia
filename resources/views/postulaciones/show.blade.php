@@ -194,6 +194,23 @@
             </div>
         </section>
 
+        @unless ($pipelineAbierto)
+            <div class="flex flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 sm:flex-row sm:items-center sm:justify-between" role="status">
+                <div class="flex items-start gap-2">
+                    <svg class="mt-0.5 h-4 w-4 shrink-0 text-amber-700" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m0 3h.008v.008H12v-.008zM21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    <p>{{ $avisoPipeline }} Las acciones de postulación están deshabilitadas.</p>
+                </div>
+
+                @if ($requerimiento->estado === 'pendiente')
+                    <x-button variant="secondary" size="sm" :href="route('requerimientos.show', $requerimiento)" class="shrink-0">
+                        Ver requerimiento
+                    </x-button>
+                @endif
+            </div>
+        @endunless
+
         <div class="grid grid-cols-1 gap-6 lg:grid-cols-12">
             <section class="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm lg:col-span-8">
                 <div class="flex flex-col gap-3 border-b border-stone-200 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
@@ -252,9 +269,15 @@
                             <p class="text-xs text-stone-600">
                                 Sube un CV en PDF. El asistente extrae los datos del candidato.
                             </p>
-                            <x-button variant="primary" size="sm" x-on:click="modalCv = true">
-                                Subir CV
-                            </x-button>
+                            @if ($pipelineAbierto)
+                                <x-button variant="primary" size="sm" x-on:click="modalCv = true">
+                                    Subir CV
+                                </x-button>
+                            @else
+                                <x-button variant="primary" size="sm" disabled :title="$avisoPipeline">
+                                    Subir CV
+                                </x-button>
+                            @endif
                         </div>
 
                         @include('postulaciones.partials.cv')
@@ -265,16 +288,22 @@
                             <p class="text-xs text-stone-600">
                                 Busca hasta 5 perfiles compatibles con las habilidades técnicas del requerimiento.
                             </p>
-                            <x-confirm-modal
-                                title="Escanear candidatos en LinkedIn"
-                                description="Se consultarán perfiles compatibles con las habilidades técnicas de este requerimiento. Los perfiles encontrados se registrarán en estado inicial."
-                                confirm-label="Iniciar escaneo"
-                                variant="success"
-                                :action="route('postulaciones.linkedin.escanear', $requerimiento)"
-                                trigger-size="sm"
-                            >
-                                Escanear candidatos
-                            </x-confirm-modal>
+                            @if ($pipelineAbierto)
+                                <x-confirm-modal
+                                    title="Escanear candidatos en LinkedIn"
+                                    description="Se consultarán perfiles compatibles con las habilidades técnicas de este requerimiento. Los perfiles encontrados se registrarán en estado inicial."
+                                    confirm-label="Iniciar escaneo"
+                                    variant="success"
+                                    :action="route('postulaciones.linkedin.escanear', $requerimiento)"
+                                    trigger-size="sm"
+                                >
+                                    Escanear candidatos
+                                </x-confirm-modal>
+                            @else
+                                <x-button variant="success" size="sm" disabled :title="$avisoPipeline">
+                                    Escanear candidatos
+                                </x-button>
+                            @endif
                         </div>
 
                         @include('postulaciones.partials.linkedin')

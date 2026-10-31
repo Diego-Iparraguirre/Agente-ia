@@ -74,14 +74,14 @@
                             <form method="POST" action="{{ route('postulaciones.cambiarEstado', $postulacion) }}">
                                 @csrf
                                 <input type="hidden" name="tab" value="cv">
-                                <x-button type="submit" variant="secondary" size="sm">Degradar</x-button>
+                                <x-button type="submit" variant="secondary" size="sm" :disabled="! $pipelineAbierto" :title="$avisoPipeline">Degradar</x-button>
                             </form>
                         @else
                             <x-badge variant="pending">Inicial</x-badge>
                             <form method="POST" action="{{ route('postulaciones.cambiarEstado', $postulacion) }}">
                                 @csrf
                                 <input type="hidden" name="tab" value="cv">
-                                <x-button type="submit" variant="success" size="sm">Avanzar</x-button>
+                                <x-button type="submit" variant="success" size="sm" :disabled="! $pipelineAbierto" :title="$avisoPipeline">Avanzar</x-button>
                             </form>
                         @endif
                     </div>

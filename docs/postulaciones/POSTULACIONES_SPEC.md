@@ -177,7 +177,7 @@ Administrar el proceso de captación y evaluación de candidatos por requerimien
 
 ## 7. Reglas de Negocio y Pruebas
 
-- Las acciones del pipeline (avanzar interno, subir CV, escanear LinkedIn, cambiar estado y contratar) solo se permiten si el requerimiento está `firmado`; en `pendiente` o `completo` responden 422. Así no se puede llegar a `completo` sin firma previa.
+- Las acciones del pipeline (avanzar interno, subir CV, escanear LinkedIn, cambiar estado y contratar) solo se permiten si el requerimiento está `firmado`. En `pendiente` o `completo` no se modifica nada y se redirige a la página anterior con un aviso `warning` (`x-notification`): "El requerimiento aún no está firmado..." o "El requerimiento ya cubrió todas sus vacantes...". Las peticiones JSON reciben 422 con `message`. Las validaciones de contratación (ya contratado, no evaluado, límite de vacantes) también se comunican como aviso. Además, la vista `show` muestra un aviso fijo (con enlace al requerimiento cuando está `pendiente`) y deshabilita de antemano Subir CV, Escanear LinkedIn, Avanzar, Degradar y Contratar; el controlador expone `pipelineAbierto` y `avisoPipeline` en `datosPanel()`. Así no se puede llegar a `completo` sin firma previa.
 - La contratación vuelve a leer la postulación con `lockForUpdate` dentro de la transacción.
 - Los logs de la integración con n8n no registran el cuerpo de la respuesta ni rutas absolutas, para no persistir datos personales.
 - La coincidencia de internos se calcula con `(coincidencias / total habilidades técnicas) * 100`, sin distinguir mayúsculas y ordenando de forma descendente.
