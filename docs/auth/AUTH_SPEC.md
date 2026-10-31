@@ -85,6 +85,7 @@ Estandarizar las vistas y flujos de autenticación (Login, Registro, Recuperaci�
 - El modelo `User` expone los helpers de autorización:
   - `esAdmin(): bool`: verdadero cuando `rol === 'admin'`.
   - `esReclutador(): bool`: verdadero cuando `rol === 'reclutador'`.
-  - `puedeFirmar(): bool`: verdadero para `admin` y `reclutador`.
+  - `puedeFirmar(): bool`: verdadero solo para `admin` (firma de requerimientos, actas y eliminación de requerimientos).
+  - `puedeGestionarPostulaciones(): bool`: verdadero para `admin` y `reclutador` (operación del pipeline de postulaciones).
 - `UserFactory` genera usuarios con rol `reclutador` por defecto y ofrece los estados `admin()` y `reclutador()`.
 - `DatabaseSeeder` crea un usuario administrador (`admin@example.com`) y un usuario reclutador (`test@example.com`).

@@ -103,6 +103,7 @@
                                         Editar
                                     </x-button>
 
+                                    @if (auth()->user()?->esAdmin())
                                     <x-confirm-modal
                                         title="Eliminar requerimiento"
                                         description="¿Eliminar este requerimiento? Esta acción no se puede deshacer."
@@ -114,6 +115,7 @@
                                     >
                                         Eliminar
                                     </x-confirm-modal>
+                                    @endif
 
                                     @include('requerimientos.partials.signature-modal', [
                                         'requerimiento' => $requerimiento,

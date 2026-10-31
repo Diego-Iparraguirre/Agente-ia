@@ -97,7 +97,23 @@ class EmpleadoController extends Controller
     {
         $empleado->load(['persona', 'rol']);
 
-        return view('empleados.show', compact('empleado'));
+        return view('empleados.show', [
+            'empleado' => $empleado,
+            'persona' => $empleado->persona,
+        ]);
+    }
+
+    /**
+     * Show the profile of a person, including candidates without an employee record.
+     */
+    public function showPersona(Persona $persona): View
+    {
+        $persona->load('empleado.rol');
+
+        return view('empleados.show', [
+            'empleado' => $persona->empleado,
+            'persona' => $persona,
+        ]);
     }
 
     /**

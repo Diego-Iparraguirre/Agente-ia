@@ -22,12 +22,13 @@ class FirmaPasswordTest extends TestCase
     {
         parent::setUp();
 
+        Storage::fake('local');
         Storage::fake('public');
     }
 
     private function contexto(): array
     {
-        $user = User::factory()->reclutador()->create();
+        $user = User::factory()->admin()->create();
         $rol = Rol::create(['nombre_rol' => 'Reclutador']);
         $departamento = Departamento::create(['nombre_departamento' => 'Tecnología']);
         $modalidad = Modalidad::create(['nombre_modalidad' => 'Remoto']);
@@ -54,6 +55,23 @@ class FirmaPasswordTest extends TestCase
         ]);
 
         return [$user, $requerimiento];
+    }
+
+    public function test_recruiters_cannot_sign_requirements(): void
+    {
+        [, $requerimiento] = $this->contexto();
+        $reclutador = User::factory()->reclutador()->create();
+
+        $this->actingAs($reclutador)->get(route('requerimientos.show', $requerimiento))
+            ->assertOk()
+            ->assertDontSee('Confirmación de firma digital');
+
+        $this->actingAs($reclutador)
+            ->post(route('requerimientos.aprobar', $requerimiento), ['password' => 'password'])
+            ->assertForbidden();
+
+        $this->assertSame('pendiente', $requerimiento->fresh()->estado);
+        $this->assertDatabaseCount('firma_requerimiento', 0);
     }
 
     public function test_signature_modal_requires_the_current_password(): void
@@ -123,7 +141,7 @@ class FirmaPasswordTest extends TestCase
 
         $this->assertSame('pendiente', $requerimiento->fresh()->estado);
         $this->assertSame(0, FirmaRequerimiento::count());
-        Storage::disk('public')->assertMissing('requerimientos/requerimiento_'.$requerimiento->id.'.pdf');
+        Storage::disk('local')->assertMissing('requerimientos/requerimiento_'.$requerimiento->id.'.pdf');
     }
 
     public function test_correct_password_signs_and_seals_the_requirement(): void
@@ -147,6 +165,6 @@ class FirmaPasswordTest extends TestCase
         $this->assertNotNull($firma);
         $this->assertSame(64, strlen($firma->hash));
         $this->assertSame('requerimientos/requerimiento_'.$requerimiento->id.'.pdf', $requerimiento->ruta_documento);
-        Storage::disk('public')->assertExists($requerimiento->ruta_documento);
+        Storage::disk('local')->assertExists($requerimiento->ruta_documento);
     }
 }

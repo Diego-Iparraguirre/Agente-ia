@@ -22,12 +22,13 @@ class RequerimientoModuleTest extends TestCase
     {
         parent::setUp();
 
+        Storage::fake('local');
         Storage::fake('public');
     }
 
     private function contexto(): array
     {
-        $user = User::factory()->create();
+        $user = User::factory()->admin()->create();
         $rol = Rol::create(['nombre_rol' => 'Reclutador']);
         $departamento = Departamento::create(['nombre_departamento' => 'Tecnología']);
         $modalidad = Modalidad::create(['nombre_modalidad' => 'Remoto']);
@@ -102,9 +103,9 @@ class RequerimientoModuleTest extends TestCase
         $this->assertSame(64, strlen($firma->hash));
         $this->assertNotNull($firma->fec_firma);
         $this->assertSame('requerimientos/requerimiento_'.$requerimiento->id.'.pdf', $requerimiento->ruta_documento);
-        Storage::disk('public')->assertExists($requerimiento->ruta_documento);
+        Storage::disk('local')->assertExists($requerimiento->ruta_documento);
         $this->assertSame(
-            hash_file('sha256', Storage::disk('public')->path($requerimiento->ruta_documento)),
+            hash_file('sha256', Storage::disk('local')->path($requerimiento->ruta_documento)),
             $firma->hash_archivo
         );
 
@@ -188,5 +189,32 @@ class RequerimientoModuleTest extends TestCase
 
         $this->assertDatabaseMissing('requerimiento', ['id' => $requerimiento->id]);
         $this->assertSame(0, FirmaRequerimiento::count());
+    }
+
+    public function test_recruiters_cannot_delete_requirements(): void
+    {
+        [, $departamento, $modalidad, $empleado] = $this->contexto();
+        $reclutador = User::factory()->reclutador()->create();
+
+        $requerimiento = Requerimiento::create([
+            'titulo' => 'Temporal',
+            'fecha_limite' => null,
+            'fk_empleado' => $empleado->id,
+            'detalles' => ['habilidades_tecnicas' => [], 'habilidades_blandas' => []],
+            'estado' => 'pendiente',
+            'cantidad_vacantes' => 1,
+            'fk_departamento' => $departamento->id,
+            'fk_modalidad' => $modalidad->id,
+        ]);
+
+        $this->actingAs($reclutador)->get(route('requerimientos.index'))
+            ->assertOk()
+            ->assertDontSee('Eliminar requerimiento');
+
+        $this->actingAs($reclutador)
+            ->delete(route('requerimientos.destroy', $requerimiento))
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('requerimiento', ['id' => $requerimiento->id]);
     }
 }

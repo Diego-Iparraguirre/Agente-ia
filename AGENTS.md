@@ -40,7 +40,7 @@ El módulo de Empleados sigue el estándar completo: requests en `app/Http/Reque
 
 ### Módulos y capacidades implementadas
 
-- **Autenticación y control de acceso base:** Laravel Breeze con login, registro, recuperación de contraseña, verificación de correo y perfil de usuario. La tabla `users` incluye el campo `rol` (`admin` o `reclutador`, con default `reclutador`) y el modelo `User` expone los helpers `esAdmin()`, `esReclutador()` y `puedeFirmar()`.
+- **Autenticación y control de acceso base:** Laravel Breeze con login, registro, recuperación de contraseña, verificación de correo y perfil de usuario. La tabla `users` incluye el campo `rol` (`admin` o `reclutador`, con default `reclutador`) y el modelo `User` expone los helpers `esAdmin()`, `esReclutador()`, `puedeFirmar()` (solo `admin`) y `puedeGestionarPostulaciones()` (`admin` y `reclutador`).
 - **Requerimientos de Personal:** CRUD completo, estados `pendiente` y `firmado` en el flujo operativo (el esquema conserva `completo`), aprobación con confirmación de contraseña actual (`required|current_password`), firma digital SHA-256 y bloqueo de edición, eliminación y re-firma después de firmar.
 - **Empleados:** CRUD transaccional entre `persona` y `empleado`, listado con filtros acumulables de estado y rol, formulario wizard de dos pasos con Alpine.js, perfil institucional de competencias y baja lógica mediante `PATCH /empleados/{empleado}/deshabilitar`.
 - **Integración con n8n:** webhook con Chat Trigger para asistencia interactiva en el perfil del puesto y autocompletado del título (máximo 60 caracteres) y de habilidades técnicas y blandas. La URL se configura en `N8N_REQUERIMIENTOS_WEBHOOK_URL` (`config/services.php`). El autocompletado depende de que el workflow devuelva la estructura JSON esperada; el título manual se conserva y la sugerencia requiere confirmación explícita.
@@ -48,14 +48,14 @@ El módulo de Empleados sigue el estándar completo: requests en `app/Http/Reque
 - **Doble integridad criptográfica:** `firma_requerimiento.hash` contiene el SHA-256 de los datos de negocio, mientras que `firma_requerimiento.hash_archivo` contiene el SHA-256 binario del PDF almacenado.
 - **Descarga protegida:** `GET /requerimientos/{requerimiento}/descargar-pdf` entrega el PDF oficial solo si el requerimiento está firmado y el archivo existe.
 - **Verificación pública:** `GET /verificar/{hash}` permite auditoría externa sin autenticación, mostrando los datos inmutables o una alerta si el hash no existe.
-- **Suite de pruebas automatizadas:** pruebas unitarias base y de integración/feature para autenticación, perfil y flujo completo de requerimientos, incluyendo firma, PDF, descarga y verificación pública. También cubre los roles de usuario (`tests/Unit/Auth/UserRoleTest.php`), el valor por defecto de `empleado.activo` (`tests/Unit/Empleado/EmpleadoTest.php`), el CRUD de empleados con filtros, JSON de habilidades y baja lógica (`tests/Feature/Empleado/EmpleadoTest.php`) y la confirmación de contraseña para la firma de requerimientos (`tests/Feature/Requerimiento/FirmaPasswordTest.php`).
+- **Suite de pruebas automatizadas:** pruebas unitarias base y de integración/feature para autenticación, perfil y flujo completo de requerimientos, incluyendo firma, PDF, descarga y verificación pública. También cubre los roles de usuario (`tests/Unit/Auth/UserRoleTest.php`), el valor por defecto de `empleado.activo` (`tests/Unit/Empleado/EmpleadoTest.php`), el CRUD de empleados con filtros, JSON de habilidades y baja lógica (`tests/Feature/Empleado/EmpleadoTest.php`), la confirmación de contraseña para la firma de requerimientos (`tests/Feature/Requerimiento/FirmaPasswordTest.php`) y el pipeline de postulaciones, coincidencia de internos, límite de vacantes y acta firmada (`tests/Feature/Postulacion/PostulacionTest.php`).
 - **Planes y pagos:** tablas y modelos base (`Plan`, `Suscripcion`, `Pago`) con campos para Yape; el flujo funcional de suscripción y pago aún no está implementado.
-- **Postulaciones:** tablas y modelos base (`OrigenCandidato`, `Postulacion`); la interfaz y los flujos funcionales aún no están implementados.
+- **Postulaciones y reclutamiento:** directorio de requerimientos con filtros por estado, pipeline por origen (Internos, CV y LinkedIn), cálculo de coincidencia de habilidades internas, panel consolidado de evaluados con refresco dinámico, contratación con control de vacantes, cierre del requerimiento y acta PDF institucional con hash SHA-256, QR público y reautenticación por contraseña. Los webhooks de n8n se configuran en `N8N_POSTULACIONES_CV_WEBHOOK_URL` y `N8N_POSTULACIONES_LINKEDIN_WEBHOOK_URL`.
 
 ## Modelos y Tablas
 
 ### Personas y acceso
-- `User` (`users`): id, name, email (unique), email_verified_at, password, rol varchar(30) default 'reclutador', remember_token, timestamps. Helpers: `esAdmin()`, `esReclutador()`, `puedeFirmar()`. `DatabaseSeeder` crea `admin@example.com` (rol `admin`) y `test@example.com` (rol `reclutador`).
+- `User` (`users`): id, name, email (unique), email_verified_at, password, rol varchar(30) default 'reclutador', remember_token, timestamps. Helpers: `esAdmin()`, `esReclutador()`, `puedeFirmar()` (solo admin), `puedeGestionarPostulaciones()` (admin y reclutador). `DatabaseSeeder` crea `admin@example.com` (rol `admin`) y `test@example.com` (rol `reclutador`).
 - `Persona` (`persona`): id, nombres varchar(150), apellidos varchar(150), celular varchar(20), correo varchar(100) nullable, habilidades json nullable.
 - `Rol` (`rol`): id, nombre_rol varchar(50).
 - `Departamento` (`departamento`): id, nombre_departamento varchar(50).
@@ -65,7 +65,8 @@ El módulo de Empleados sigue el estándar completo: requests en `app/Http/Reque
 ### Requerimientos
 - `Requerimiento` (`requerimiento`): id, titulo varchar(255), fecha_limite date nullable, ruta_documento varchar(255) nullable, fk_empleado, detalles json nullable, estado enum(pendiente, firmado, completo) default 'pendiente', cantidad_vacantes int, fk_departamento, fk_modalidad. `belongsTo` Empleado, Departamento, Modalidad; `hasMany` Postulacion, FirmaRequerimiento.
 - `OrigenCandidato` (`origen_candidato`): id, nombre_origen varchar(50).
-- `Postulacion` (`postulacion`): id, fk_persona, fk_requerimiento, fk_origen, enlace_perfil varchar(255) nullable, doc_solicitud varchar(255) nullable, estado enum(inicial, evaluado, descartado, selecionado), timestamps. `belongsTo` Persona, Requerimiento, OrigenCandidato.
+- `Postulacion` (`postulacion`): id, fk_persona, fk_requerimiento, fk_origen, enlace_perfil varchar(255) nullable, doc_solicitud varchar(255) nullable, fec_postulacion date, estado enum(inicial, evaluado, contratado) default 'inicial', timestamps. Índice único (`fk_persona`, `fk_requerimiento`). `belongsTo` Persona, Requerimiento, OrigenCandidato.
+- `ActaContratacion` (`acta_contratacion`): id, fk_requerimiento, fk_user, hash varchar(64) unique, hash_archivo varchar(64) nullable, ruta_documento varchar(255) nullable, ip_origen varchar(45) nullable, timestamps. `belongsTo` Requerimiento, User.
 
 ### Firmas
 - `FirmaRequerimiento` (`firma_requerimiento`): id, fk_requerimiento, fk_user, hash varchar(64) nullable, hash_archivo varchar(64) nullable, ip_origen varchar(45) nullable, timestamps. `belongsTo` Requerimiento, User. El accessor `codigo_hash` expone `hash` para el QR y la verificación pública.
@@ -85,7 +86,11 @@ El módulo de Empleados sigue el estándar completo: requests en `app/Http/Reque
 - No usar `alert()` ni `confirm()` nativos del navegador en vistas administrativas.
 - Respetar la inmutabilidad del requerimiento después de la firma: no permitir edición, eliminación ni nueva firma.
 - La aprobación y firma debe abrir el modal de confirmación con contraseña, validar `required|current_password` y mostrar `Contraseña incorrecta` sin modificar el requerimiento cuando la validación falle.
-- Usar los helpers `esAdmin()`, `esReclutador()` y `puedeFirmar()` del modelo `User` para autorización por rol; no comparar strings de rol directamente en controladores o vistas.
+- Usar los helpers `esAdmin()`, `esReclutador()`, `puedeFirmar()` y `puedeGestionarPostulaciones()` del modelo `User` para autorización por rol; no comparar strings de rol directamente en controladores o vistas.
+- Solo el rol `admin` firma requerimientos, emite actas de contratación y elimina requerimientos pendientes; la interfaz oculta esas acciones al resto de roles y el backend responde 403.
+- Los documentos con datos personales o firmados (CV, PDF de requerimientos y actas) se guardan en el disco privado `local` (`storage/app/private`) y solo se entregan mediante rutas autenticadas. Los archivos heredados en el disco `public` siguen siendo descargables como respaldo.
+- Las acciones del pipeline de postulaciones (avanzar, subir CV, escanear LinkedIn, cambiar estado, contratar) solo se permiten sobre requerimientos en estado `firmado`; en otro estado responden 422.
+- Cada requerimiento tiene como máximo un acta de contratación; las emisiones posteriores descargan la existente.
 - Mantener `empleado.activo` con default `true` tanto en la base de datos como en el modelo.
 - La baja de empleados es lógica: usar `PATCH /empleados/{empleado}/deshabilitar` y nunca eliminar registros de `persona` o `empleado`.
 - La creación y edición de empleados debe sincronizar `persona` y `empleado` dentro de `DB::transaction`; `fec_incorporacion` se asigna automáticamente al crear.

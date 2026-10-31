@@ -12,6 +12,7 @@ use App\Models\Modalidad;
 use App\Models\Requerimiento;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
@@ -20,6 +21,16 @@ use Throwable;
 
 class RequerimientoController extends Controller
 {
+    /**
+     * Private disk where signed PDFs are stored (not reachable through /storage).
+     */
+    private const DISCO = 'local';
+
+    /**
+     * Legacy disk used before PDFs were moved to private storage.
+     */
+    private const DISCO_LEGADO = 'public';
+
     /**
      * Display the requirements listing.
      */
@@ -80,12 +91,13 @@ class RequerimientoController extends Controller
     public function descargarPdf(Requerimiento $requerimiento): StreamedResponse
     {
         $ruta = $requerimiento->ruta_documento;
+        $disco = $ruta ? $this->discoDelArchivo($ruta) : null;
 
-        if (! $requerimiento->estaFirmado() || ! $ruta || ! Storage::disk('public')->exists($ruta)) {
+        if (! $requerimiento->estaFirmado() || $disco === null) {
             abort(404, 'El documento PDF no está disponible.');
         }
 
-        return Storage::disk('public')->download(
+        return Storage::disk($disco)->download(
             $ruta,
             'requerimiento_'.$requerimiento->getKey().'.pdf',
             ['Content-Type' => 'application/pdf']
@@ -144,8 +156,10 @@ class RequerimientoController extends Controller
     /**
      * Remove the specified requirement from storage.
      */
-    public function destroy(Requerimiento $requerimiento): RedirectResponse
+    public function destroy(Request $request, Requerimiento $requerimiento): RedirectResponse
     {
+        abort_unless($request->user()?->esAdmin() === true, 403, 'Solo un administrador puede eliminar requerimientos.');
+
         $this->asegurarEditable($requerimiento);
 
         $requerimiento->delete();
@@ -225,16 +239,16 @@ class RequerimientoController extends Controller
                 'codigo' => $codigo,
             ])->setPaper('a4', 'portrait');
 
-            $pdf->setOption('isRemoteEnabled', true);
+            $pdf->setOption('isRemoteEnabled', false);
             $pdf->setOption('isFontSubsettingEnabled', true);
 
             $contenido = $pdf->output();
 
-            if (! Storage::disk('public')->put($ruta, $contenido)) {
+            if (! Storage::disk(self::DISCO)->put($ruta, $contenido)) {
                 throw new \RuntimeException('No se pudo guardar el PDF del requerimiento.');
             }
 
-            $rutaAbsoluta = Storage::disk('public')->path($ruta);
+            $rutaAbsoluta = Storage::disk(self::DISCO)->path($ruta);
             $hashArchivo = hash_file('sha256', $rutaAbsoluta);
 
             if ($hashArchivo === false) {
@@ -244,7 +258,7 @@ class RequerimientoController extends Controller
             $firma->forceFill(['hash_archivo' => $hashArchivo])->save();
             $requerimiento->forceFill(['ruta_documento' => $ruta])->save();
         } catch (Throwable $excepcion) {
-            Storage::disk('public')->delete($ruta);
+            Storage::disk(self::DISCO)->delete($ruta);
 
             throw $excepcion;
         }
@@ -317,6 +331,20 @@ class RequerimientoController extends Controller
             'empleados' => $empleados,
             'n8nWebhookUrl' => config('services.n8n.requerimientos_webhook_url'),
         ];
+    }
+
+    /**
+     * Resolve the disk that holds a stored file, supporting legacy public files.
+     */
+    private function discoDelArchivo(string $ruta): ?string
+    {
+        foreach ([self::DISCO, self::DISCO_LEGADO] as $disco) {
+            if (Storage::disk($disco)->exists($ruta)) {
+                return $disco;
+            }
+        }
+
+        return null;
     }
 
     /**

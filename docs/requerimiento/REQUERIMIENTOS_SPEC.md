@@ -119,7 +119,7 @@ Gestionar el ciclo de vida de los requerimientos de personal: creación asistida
   - La validación se centraliza en `AprobarRequerimientoRequest` con las reglas `required` y `current_password`.
   - Si la contraseña falta o es incorrecta, se redirige de vuelta con errores de validación y el mensaje `Contraseña incorrecta`; el requerimiento permanece en estado `pendiente`, no se crea la firma y no se genera el PDF.
   - El modal se reabre automáticamente cuando existe un error de contraseña, identificando la fila o sección de origen mediante los campos ocultos `requerimiento_id` y `origen`.
-  - La autorización exige que el usuario pueda firmar (`puedeFirmar()`) y que el requerimiento no esté firmado.
+  - La autorización exige que el usuario pueda firmar (`puedeFirmar()`, solo rol `admin`) y que el requerimiento no esté firmado. Los demás roles no ven el modal de firma ni el botón de eliminar, y reciben 403 si llaman a las rutas `aprobar` o `destroy`.
 - Concatena los datos del requerimiento con metadatos de auditoría:
   - `ID|titulo|vacantes|fecha_limite|fk_departamento|fk_reclutador|detalles_json|user_id|ip|timestamp`
 - Genera el hash `hash('sha256', $cadena)`.
@@ -149,7 +149,7 @@ Gestionar el ciclo de vida de los requerimientos de personal: creación asistida
    - Insertar el registro correspondiente en la tabla `firma_requerimiento`.
    - Actualizar el estado del requerimiento a `'firmado'`.
    - Renderizar la vista Blade institucional `requerimientos.pdf` con el código QR y sello estampados.
-   - Almacenar el archivo binario en `storage/app/public/requerimientos/requerimiento_{id}.pdf`.
+   - Almacenar el archivo binario en `storage/app/private/requerimientos/requerimiento_{id}.pdf` (disco privado `local`; los PDF antiguos en el disco `public` siguen descargables como respaldo). dompdf se ejecuta con `isRemoteEnabled = false`.
    - Calcular el hash binario del archivo generado (`hash_file('sha256', ...)`) y guardarlo en la columna `hash_archivo` de `firma_requerimiento` para auditoría física.
    - Actualizar la columna `ruta_documento` de la tabla `requerimiento` con la ruta relativa del archivo generado.
 

@@ -50,6 +50,12 @@ class Requerimiento extends Model
         return $this->hasMany(Postulacion::class, 'fk_requerimiento');
     }
 
+    public function postulacionesContratadas(): HasMany
+    {
+        return $this->hasMany(Postulacion::class, 'fk_requerimiento')
+            ->where('estado', Postulacion::ESTADO_CONTRATADO);
+    }
+
     public function firmas(): HasMany
     {
         return $this->hasMany(FirmaRequerimiento::class, 'fk_requerimiento');
@@ -67,5 +73,54 @@ class Requerimiento extends Model
         return $this->relationLoaded('firmas')
             ? $this->firmas->isNotEmpty()
             : $this->firmas()->exists();
+    }
+
+    /**
+     * Determine whether every available vacancy has been covered.
+     */
+    public function estaCompleto(): bool
+    {
+        return $this->estado === 'completo';
+    }
+
+    /**
+     * Technical skills defined in the requirement profile.
+     *
+     * @return list<string>
+     */
+    public function habilidadesTecnicas(): array
+    {
+        return $this->normalizarHabilidades(data_get($this->detalles, 'habilidades_tecnicas', []));
+    }
+
+    /**
+     * Soft skills defined in the requirement profile.
+     *
+     * @return list<string>
+     */
+    public function habilidadesBlandas(): array
+    {
+        return $this->normalizarHabilidades(data_get($this->detalles, 'habilidades_blandas', []));
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function normalizarHabilidades(mixed $habilidades): array
+    {
+        if (is_string($habilidades)) {
+            $habilidades = explode(',', $habilidades);
+        }
+
+        if (! is_array($habilidades)) {
+            return [];
+        }
+
+        return collect($habilidades)
+            ->filter(fn (mixed $habilidad): bool => is_string($habilidad) && trim($habilidad) !== '')
+            ->map(fn (string $habilidad): string => trim($habilidad))
+            ->unique()
+            ->values()
+            ->all();
     }
 }

@@ -1,0 +1,596 @@
+<?php
+
+namespace Tests\Feature\Postulacion;
+
+use App\Models\ActaContratacion;
+use App\Models\Departamento;
+use App\Models\Empleado;
+use App\Models\Modalidad;
+use App\Models\OrigenCandidato;
+use App\Models\Persona;
+use App\Models\Postulacion;
+use App\Models\Requerimiento;
+use App\Models\Rol;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request as ClientRequest;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+class PostulacionTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $user;
+
+    private Rol $rol;
+
+    private Departamento $departamento;
+
+    private Modalidad $modalidad;
+
+    private Empleado $reclutador;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Storage::fake('local');
+        Storage::fake('public');
+
+        Http::preventStrayRequests();
+
+        $this->user = User::factory()->reclutador()->create();
+        $this->actingAs($this->user);
+
+        $this->rol = Rol::create(['nombre_rol' => 'Reclutador']);
+        $this->departamento = Departamento::create(['nombre_departamento' => 'Tecnología']);
+        $this->modalidad = Modalidad::create(['nombre_modalidad' => 'Remoto']);
+
+        $this->reclutador = $this->crearEmpleado(
+            ['nombres' => 'Rosa', 'apellidos' => 'Reclutadora'],
+            ['PHP'],
+            ['blandas' => ['Liderazgo']]
+        );
+    }
+
+    public function test_internal_candidates_are_scored_sorted_and_exclude_inactive_employees(): void
+    {
+        $requerimiento = $this->crearRequerimiento([
+            'detalles' => [
+                'habilidades_tecnicas' => ['PHP', 'Laravel', 'MySQL'],
+                'habilidades_blandas' => ['Trabajo en equipo'],
+            ],
+        ]);
+
+        $this->crearEmpleado(
+            ['nombres' => 'Luis', 'apellidos' => 'Gómez'],
+            ['PHP'],
+            ['blandas' => ['Comunicación']]
+        );
+
+        $this->crearEmpleado(
+            ['nombres' => 'Ana', 'apellidos' => 'Pérez'],
+            ['PHP', 'Laravel', 'MySQL'],
+            ['blandas' => ['Liderazgo']]
+        );
+
+        $this->crearEmpleado(
+            ['nombres' => 'Carla', 'apellidos' => 'Inactiva'],
+            ['PHP', 'Laravel', 'MySQL'],
+            ['blandas' => ['Liderazgo']],
+            ['activo' => false]
+        );
+
+        $this->get(route('postulaciones.show', $requerimiento))
+            ->assertOk()
+            ->assertSeeInOrder(['Ana Pérez', 'Luis Gómez'])
+            ->assertDontSee('Carla Inactiva')
+            ->assertSee('100%')
+            ->assertSee('33%')
+            ->assertSee('Ver perfil')
+            ->assertSee('/empleados/'.$this->reclutador->id, false)
+            ->assertSee('from=postulaciones', false)
+            ->assertSee('requerimiento='.$requerimiento->id, false);
+
+        $this->assertSame(
+            ['PHP', 'Laravel', 'MySQL'],
+            $requerimiento->fresh()->habilidadesTecnicas()
+        );
+    }
+
+    public function test_candidate_state_can_transition_from_initial_to_evaluated_and_back(): void
+    {
+        $requerimiento = $this->crearRequerimiento();
+        $postulacion = $this->crearPostulacion($requerimiento, OrigenCandidato::CV, Postulacion::ESTADO_INICIAL);
+
+        $this->post(route('postulaciones.cambiarEstado', $postulacion))
+            ->assertRedirect();
+
+        $this->assertSame(Postulacion::ESTADO_EVALUADO, $postulacion->fresh()->estado);
+
+        $this->patch(route('postulaciones.cambiarEstado', $postulacion))
+            ->assertRedirect();
+
+        $this->assertSame(Postulacion::ESTADO_INICIAL, $postulacion->fresh()->estado);
+
+        $this->postJson(route('postulaciones.cambiarEstado', $postulacion))
+            ->assertOk()
+            ->assertJsonPath('estado', Postulacion::ESTADO_EVALUADO);
+    }
+
+    public function test_hiring_respects_the_vacancy_limit_and_completes_the_requirement(): void
+    {
+        $requerimiento = $this->crearRequerimiento([
+            'estado' => 'firmado',
+            'cantidad_vacantes' => 2,
+        ]);
+
+        $primera = $this->crearPostulacion($requerimiento, OrigenCandidato::CV, Postulacion::ESTADO_EVALUADO, ['nombres' => 'Candidato']);
+        $segunda = $this->crearPostulacion($requerimiento, OrigenCandidato::LINKEDIN, Postulacion::ESTADO_EVALUADO, ['nombres' => 'Candidata']);
+        $tercera = $this->crearPostulacion($requerimiento, OrigenCandidato::LINKEDIN, Postulacion::ESTADO_EVALUADO, ['nombres' => 'Candidato Extra']);
+
+        $this->post(route('postulaciones.contratar', $primera))->assertRedirect();
+        $this->assertSame(Postulacion::ESTADO_CONTRATADO, $primera->fresh()->estado);
+        $this->assertSame('firmado', $requerimiento->fresh()->estado);
+
+        $this->post(route('postulaciones.contratar', $segunda))->assertRedirect();
+        $this->assertSame(Postulacion::ESTADO_CONTRATADO, $segunda->fresh()->estado);
+        $this->assertSame('completo', $requerimiento->fresh()->estado);
+
+        $this->post(route('postulaciones.contratar', $tercera))->assertStatus(422);
+        $this->assertSame(Postulacion::ESTADO_EVALUADO, $tercera->fresh()->estado);
+
+        $this->post(route('postulaciones.cambiarEstado', $segunda))
+            ->assertRedirect()
+            ->assertSessionHas('error');
+        $this->assertSame(Postulacion::ESTADO_CONTRATADO, $segunda->fresh()->estado);
+
+        $this->assertSame(2, Postulacion::query()
+            ->where('fk_requerimiento', $requerimiento->id)
+            ->where('estado', Postulacion::ESTADO_CONTRATADO)
+            ->count());
+    }
+
+    public function test_closing_act_requires_the_current_password_and_generates_a_signed_pdf(): void
+    {
+        $requerimiento = $this->crearRequerimiento([
+            'estado' => 'completo',
+            'cantidad_vacantes' => 1,
+        ]);
+
+        $contratado = $this->crearPostulacion(
+            $requerimiento,
+            OrigenCandidato::CV,
+            Postulacion::ESTADO_CONTRATADO,
+            ['nombres' => 'Candidato', 'apellidos' => 'Contratado']
+        );
+
+        $admin = User::factory()->admin()->create();
+        $this->actingAs($admin);
+
+        $this->from(route('postulaciones.show', $requerimiento))
+            ->post(route('postulaciones.acta', $requerimiento), [
+                'password' => 'contraseña-incorrecta',
+                'origen' => 'acta',
+            ])
+            ->assertRedirect(route('postulaciones.show', $requerimiento))
+            ->assertSessionHasErrors([
+                'password' => 'Contraseña incorrecta',
+            ]);
+
+        $this->assertDatabaseCount('acta_contratacion', 0);
+
+        $respuesta = $this->from(route('postulaciones.show', $requerimiento))
+            ->post(route('postulaciones.acta', $requerimiento), [
+                'password' => 'password',
+                'origen' => 'acta',
+            ]);
+
+        $respuesta->assertOk();
+        $respuesta->assertDownload('acta_requerimiento_'.$requerimiento->id.'.pdf');
+
+        $acta = ActaContratacion::query()->firstOrFail();
+
+        $this->assertSame($requerimiento->id, $acta->fk_requerimiento);
+        $this->assertSame($admin->id, $acta->fk_user);
+        $this->assertSame(64, strlen($acta->hash));
+        $this->assertNotNull($acta->hash_archivo);
+        $this->assertSame('actas/acta_'.$requerimiento->id.'_'.$acta->id.'.pdf', $acta->ruta_documento);
+        Storage::disk('local')->assertExists($acta->ruta_documento);
+        Storage::disk('public')->assertMissing($acta->ruta_documento);
+        $this->assertSame(
+            hash_file('sha256', Storage::disk('local')->path($acta->ruta_documento)),
+            $acta->hash_archivo
+        );
+
+        $this->assertSame(Postulacion::ESTADO_CONTRATADO, $contratado->fresh()->estado);
+
+        $this->get(route('postulaciones.verificarActa', ['hash' => $acta->hash]))
+            ->assertOk()
+            ->assertSee('Acta Oficial Verificada')
+            ->assertSee($requerimiento->titulo)
+            ->assertSee($acta->hash)
+            ->assertSee('Candidato Contratado');
+
+        $this->get(route('postulaciones.verificarActa', ['hash' => str_repeat('0', 64)]))
+            ->assertOk()
+            ->assertSee('Acta no auténtica o no registrada');
+    }
+
+    public function test_cv_upload_stores_the_file_and_creates_the_candidate_inside_a_transaction(): void
+    {
+        $requerimiento = $this->crearRequerimiento();
+
+        config(['services.n8n.postulaciones_cv_webhook_url' => 'https://n8n.test/webhook/extraer-cv']);
+
+        Http::fake([
+            'n8n.test/*' => Http::response([
+                'nombres' => 'María',
+                'apellidos' => 'López',
+                'celular' => '987654321',
+                'correo' => 'maria@example.com',
+                'habilidades_tecnicas' => ['PHP', 'Laravel'],
+                'habilidades_blandas' => ['Comunicación'],
+            ]),
+        ]);
+
+        $respuesta = $this->post(route('postulaciones.cv.store', $requerimiento), [
+            'tab' => 'cv',
+            'cv' => UploadedFile::fake()->create('curriculum.pdf', 200, 'application/pdf'),
+        ]);
+
+        $respuesta->assertRedirect()->assertSessionHas('success');
+
+        $postulacion = Postulacion::query()->with(['persona', 'origen'])->firstOrFail();
+
+        $this->assertSame(OrigenCandidato::CV, $postulacion->origen->nombre_origen);
+        $this->assertSame(Postulacion::ESTADO_INICIAL, $postulacion->estado);
+        $this->assertSame('María', $postulacion->persona->nombres);
+        $this->assertSame('López', $postulacion->persona->apellidos);
+        $this->assertSame('987654321', $postulacion->persona->celular);
+        $this->assertSame('maria@example.com', $postulacion->persona->correo);
+        $this->assertSame(['PHP', 'Laravel'], $postulacion->persona->habilidadesTecnicas());
+        $this->assertSame(['Comunicación'], $postulacion->persona->habilidadesBlandas());
+        $this->assertSame(now()->toDateString(), $postulacion->fec_postulacion->toDateString());
+        Storage::disk('local')->assertExists($postulacion->doc_solicitud);
+        Storage::disk('public')->assertMissing($postulacion->doc_solicitud);
+    }
+
+    public function test_cv_upload_sends_the_file_as_data_and_uses_the_n8n_extracted_payload(): void
+    {
+        $requerimiento = $this->crearRequerimiento();
+
+        config(['services.n8n.postulaciones_cv_webhook_url' => 'https://n8n.test/webhook/extraer-cv']);
+
+        Http::fake([
+            'n8n.test/*' => Http::response([
+                'nombres' => 'Lucía',
+                'apellidos' => 'Ramírez',
+                'celular' => '912345678',
+                'correo' => 'lucia@example.com',
+                'habilidades_tecnicas' => ['PHP', 'Laravel'],
+                'habilidades_blandas' => ['Comunicación'],
+            ]),
+        ]);
+
+        $this->post(route('postulaciones.cv.store', $requerimiento), [
+            'cv' => UploadedFile::fake()->create('curriculum.pdf', 200, 'application/pdf'),
+        ])->assertRedirect()->assertSessionHas('success');
+
+        $postulacion = Postulacion::query()->with('persona')->firstOrFail();
+
+        $this->assertSame('Lucía', $postulacion->persona->nombres);
+        $this->assertSame('Ramírez', $postulacion->persona->apellidos);
+        $this->assertSame('912345678', $postulacion->persona->celular);
+        $this->assertSame('lucia@example.com', $postulacion->persona->correo);
+        $this->assertSame(['PHP', 'Laravel'], $postulacion->persona->habilidadesTecnicas());
+        $this->assertSame(['Comunicación'], $postulacion->persona->habilidadesBlandas());
+
+        Http::assertSent(function (ClientRequest $request) use ($requerimiento): bool {
+            if ($request->url() !== 'https://n8n.test/webhook/extraer-cv' || ! $request->isMultipart()) {
+                return false;
+            }
+
+            $campos = collect($request->data());
+            $archivo = $campos->firstWhere('name', 'data');
+            $requerimientoId = $campos->firstWhere('name', 'requerimiento_id');
+
+            return $request->hasFile('data')
+                && str_ends_with((string) ($archivo['filename'] ?? ''), '.pdf')
+                && $requerimientoId !== null
+                && (string) $requerimientoId['contents'] === (string) $requerimiento->id;
+        });
+    }
+
+    public function test_cv_upload_only_accepts_pdf_files(): void
+    {
+        $requerimiento = $this->crearRequerimiento();
+
+        $this->from(route('postulaciones.show', $requerimiento))
+            ->post(route('postulaciones.cv.store', $requerimiento), [
+                'tab' => 'cv',
+                'cv' => UploadedFile::fake()->create(
+                    'curriculum.docx',
+                    200,
+                    'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+                ),
+            ])
+            ->assertRedirect(route('postulaciones.show', $requerimiento))
+            ->assertSessionHasErrors('cv');
+
+        $this->assertDatabaseCount('postulacion', 0);
+    }
+
+    public function test_cv_table_links_the_candidate_name_to_the_profile_with_recruitment_context(): void
+    {
+        $requerimiento = $this->crearRequerimiento();
+        $postulacion = $this->crearPostulacion(
+            $requerimiento,
+            OrigenCandidato::CV,
+            Postulacion::ESTADO_INICIAL,
+            ['nombres' => 'María', 'apellidos' => 'López']
+        );
+
+        $this->get(route('postulaciones.show', $requerimiento))
+            ->assertOk()
+            ->assertSee('María López')
+            ->assertDontSee('Habilidades extraídas')
+            ->assertSee('Ver perfil')
+            ->assertSee('/empleados/persona/'.$postulacion->fk_persona, false)
+            ->assertSee('from=postulaciones', false)
+            ->assertSee('requerimiento='.$requerimiento->id, false);
+    }
+
+    public function test_linkedin_scan_sends_the_profile_and_registers_the_returned_candidates(): void
+    {
+        $requerimiento = $this->crearRequerimiento();
+
+        config(['services.n8n.postulaciones_linkedin_webhook_url' => 'https://n8n.test/webhook/linkedin']);
+
+        Http::fake([
+            'n8n.test/*' => Http::response([
+                [
+                    'nombres' => 'Pedro',
+                    'apellidos' => 'Soto',
+                    'correo' => 'pedro@example.com',
+                    'enlace_perfil' => 'https://www.linkedin.com/in/pedro-soto',
+                    'habilidades_tecnicas' => ['PHP'],
+                    'habilidades_blandas' => ['Trabajo en equipo'],
+                ],
+            ]),
+        ]);
+
+        $this->post(route('postulaciones.linkedin.escanear', $requerimiento))
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $postulacion = Postulacion::query()->with(['persona', 'origen'])->firstOrFail();
+
+        $this->assertSame(OrigenCandidato::LINKEDIN, $postulacion->origen->nombre_origen);
+        $this->assertSame('Pedro', $postulacion->persona->nombres);
+        $this->assertSame('https://www.linkedin.com/in/pedro-soto', $postulacion->enlace_perfil);
+        $this->assertSame(['PHP'], $postulacion->persona->habilidadesTecnicas());
+
+        Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'https://n8n.test/webhook/linkedin'
+            && $request['titulo'] === $requerimiento->titulo
+            && $request['habilidades_tecnicas'] === ['PHP', 'Laravel']);
+
+        $this->get(route('postulaciones.show', $requerimiento))
+            ->assertOk()
+            ->assertSee('Pedro Soto')
+            ->assertSee('Ver perfil')
+            ->assertSee('/empleados/persona/'.$postulacion->fk_persona, false)
+            ->assertSee('from=postulaciones', false)
+            ->assertSee('requerimiento='.$requerimiento->id, false);
+    }
+
+    public function test_cv_download_requires_authentication_and_streams_the_stored_file(): void
+    {
+        $requerimiento = $this->crearRequerimiento();
+        $postulacion = $this->crearPostulacion($requerimiento, OrigenCandidato::CV, Postulacion::ESTADO_INICIAL);
+
+        Storage::disk('local')->put('curriculums/cv.pdf', 'contenido');
+        $postulacion->update(['doc_solicitud' => 'curriculums/cv.pdf']);
+
+        $this->get(route('postulaciones.cv.download', $postulacion))
+            ->assertOk()
+            ->assertDownload('cv_'.$postulacion->id.'.pdf');
+
+        auth()->logout();
+
+        $this->get(route('postulaciones.cv.download', $postulacion))
+            ->assertRedirect(route('login'));
+    }
+
+    public function test_cv_download_returns_not_found_when_the_file_is_missing(): void
+    {
+        $requerimiento = $this->crearRequerimiento();
+        $postulacion = $this->crearPostulacion($requerimiento, OrigenCandidato::CV, Postulacion::ESTADO_INICIAL);
+
+        $this->get(route('postulaciones.cv.download', $postulacion))
+            ->assertNotFound();
+    }
+
+    public function test_requirements_directory_filters_by_signature_state(): void
+    {
+        $firmado = $this->crearRequerimiento(['titulo' => 'Puesto Firmado', 'estado' => 'firmado']);
+        $completo = $this->crearRequerimiento(['titulo' => 'Puesto Completo', 'estado' => 'completo']);
+        $pendiente = $this->crearRequerimiento(['titulo' => 'Puesto Pendiente', 'estado' => 'pendiente']);
+
+        $this->get(route('postulaciones.index'))
+            ->assertOk()
+            ->assertSee($firmado->titulo)
+            ->assertSee($completo->titulo)
+            ->assertSee($pendiente->titulo);
+
+        $this->get(route('postulaciones.index', ['estado' => 'firmado']))
+            ->assertOk()
+            ->assertSee($firmado->titulo)
+            ->assertDontSee($completo->titulo)
+            ->assertDontSee($pendiente->titulo);
+
+        $this->get(route('postulaciones.index', ['estado' => 'completo']))
+            ->assertOk()
+            ->assertSee($completo->titulo)
+            ->assertDontSee($firmado->titulo);
+    }
+
+    public function test_legacy_cv_stored_on_the_public_disk_can_still_be_downloaded(): void
+    {
+        $requerimiento = $this->crearRequerimiento();
+        $postulacion = $this->crearPostulacion($requerimiento, OrigenCandidato::CV, Postulacion::ESTADO_INICIAL);
+
+        Storage::disk('public')->put('curriculums/legado.pdf', 'contenido');
+        $postulacion->update(['doc_solicitud' => 'curriculums/legado.pdf']);
+
+        $this->get(route('postulaciones.cv.download', $postulacion))
+            ->assertOk()
+            ->assertDownload('cv_'.$postulacion->id.'.pdf');
+    }
+
+    public function test_pipeline_actions_are_rejected_for_unsigned_requirements(): void
+    {
+        $requerimiento = $this->crearRequerimiento(['estado' => 'pendiente', 'cantidad_vacantes' => 1]);
+        $evaluada = $this->crearPostulacion($requerimiento, OrigenCandidato::CV, Postulacion::ESTADO_EVALUADO);
+        $interno = $this->crearEmpleado(['nombres' => 'Iván', 'apellidos' => 'Interno', 'correo' => 'ivan@example.com'], ['PHP']);
+
+        $this->post(route('postulaciones.contratar', $evaluada))->assertStatus(422);
+        $this->post(route('postulaciones.cambiarEstado', $evaluada))->assertStatus(422);
+        $this->post(route('postulaciones.internos.avanzar', [$requerimiento, $interno]))->assertStatus(422);
+        $this->post(route('postulaciones.cv.store', $requerimiento), [
+            'cv' => UploadedFile::fake()->create('curriculum.pdf', 200, 'application/pdf'),
+        ])->assertStatus(422);
+        $this->post(route('postulaciones.linkedin.escanear', $requerimiento))->assertStatus(422);
+
+        $this->assertSame(Postulacion::ESTADO_EVALUADO, $evaluada->fresh()->estado);
+        $this->assertSame('pendiente', $requerimiento->fresh()->estado);
+        $this->assertDatabaseCount('postulacion', 1);
+        $this->assertSame([], Storage::disk('local')->allFiles('curriculums'));
+    }
+
+    public function test_only_admins_can_issue_the_closing_act(): void
+    {
+        $requerimiento = $this->crearRequerimiento(['estado' => 'completo', 'cantidad_vacantes' => 1]);
+        $this->crearPostulacion($requerimiento, OrigenCandidato::CV, Postulacion::ESTADO_CONTRATADO);
+
+        $this->post(route('postulaciones.acta', $requerimiento), ['password' => 'password'])
+            ->assertForbidden();
+
+        $this->get(route('postulaciones.show', $requerimiento))
+            ->assertOk()
+            ->assertSee('Solo un administrador puede emitir el acta');
+
+        $this->assertDatabaseCount('acta_contratacion', 0);
+    }
+
+    public function test_the_closing_act_is_issued_only_once_per_requirement(): void
+    {
+        $requerimiento = $this->crearRequerimiento(['estado' => 'completo', 'cantidad_vacantes' => 1]);
+        $this->crearPostulacion($requerimiento, OrigenCandidato::CV, Postulacion::ESTADO_CONTRATADO);
+
+        $this->actingAs(User::factory()->admin()->create());
+
+        $this->post(route('postulaciones.acta', $requerimiento), ['password' => 'password'])
+            ->assertOk()
+            ->assertDownload('acta_requerimiento_'.$requerimiento->id.'.pdf');
+
+        $acta = ActaContratacion::query()->firstOrFail();
+
+        $this->get(route('postulaciones.show', $requerimiento))
+            ->assertOk()
+            ->assertSee('Descargar acta');
+
+        $this->post(route('postulaciones.acta', $requerimiento), ['password' => 'password'])
+            ->assertOk()
+            ->assertDownload('acta_requerimiento_'.$requerimiento->id.'.pdf');
+
+        $this->assertDatabaseCount('acta_contratacion', 1);
+        $this->assertSame($acta->hash, $acta->fresh()->hash);
+
+        // If the stored PDF disappears, it is rebuilt for the same act instead of issuing a new one.
+        Storage::disk('local')->delete($acta->ruta_documento);
+
+        $this->post(route('postulaciones.acta', $requerimiento), ['password' => 'password'])
+            ->assertOk();
+
+        $this->assertDatabaseCount('acta_contratacion', 1);
+        Storage::disk('local')->assertExists($acta->fresh()->ruta_documento);
+    }
+
+    /**
+     * @param  array<string, mixed>  $overrides
+     */
+    private function crearRequerimiento(array $overrides = []): Requerimiento
+    {
+        return Requerimiento::create(array_merge([
+            'titulo' => 'Desarrollador Backend',
+            'fecha_limite' => now()->addMonth()->toDateString(),
+            'fk_empleado' => $this->reclutador->id,
+            'detalles' => [
+                'habilidades_tecnicas' => ['PHP', 'Laravel'],
+                'habilidades_blandas' => ['Trabajo en equipo'],
+            ],
+            'estado' => 'firmado',
+            'cantidad_vacantes' => 2,
+            'fk_departamento' => $this->departamento->id,
+            'fk_modalidad' => $this->modalidad->id,
+        ], $overrides));
+    }
+
+    /**
+     * @param  array<string, mixed>  $personaAtributos
+     * @param  array<string, mixed>  $habilidades
+     * @param  array<string, mixed>  $empleadoAtributos
+     */
+    private function crearEmpleado(array $personaAtributos, array $tecnicas, array $habilidades = [], array $empleadoAtributos = []): Empleado
+    {
+        $persona = Persona::create(array_merge([
+            'nombres' => 'Persona',
+            'apellidos' => 'Interna',
+            'celular' => '999999999',
+            'correo' => 'interna@example.com',
+            'habilidades' => [
+                'tecnicas' => $tecnicas,
+                'blandas' => $habilidades['blandas'] ?? [],
+            ],
+        ], $personaAtributos));
+
+        return Empleado::create(array_merge([
+            'fk_persona' => $persona->id,
+            'fk_rol' => $this->rol->id,
+            'activo' => true,
+        ], $empleadoAtributos));
+    }
+
+    /**
+     * @param  array<string, mixed>  $personaAtributos
+     */
+    private function crearPostulacion(
+        Requerimiento $requerimiento,
+        string $origen,
+        string $estado,
+        array $personaAtributos = []
+    ): Postulacion {
+        $persona = Persona::create(array_merge([
+            'nombres' => 'Candidato',
+            'apellidos' => 'Externo',
+            'celular' => '988888888',
+            'correo' => 'candidato@example.com',
+            'habilidades' => [
+                'tecnicas' => ['PHP'],
+                'blandas' => ['Comunicación'],
+            ],
+        ], $personaAtributos));
+
+        return Postulacion::create([
+            'fk_persona' => $persona->id,
+            'fk_requerimiento' => $requerimiento->id,
+            'fk_origen' => OrigenCandidato::idPorNombre($origen),
+            'fec_postulacion' => now()->toDateString(),
+            'estado' => $estado,
+        ]);
+    }
+}

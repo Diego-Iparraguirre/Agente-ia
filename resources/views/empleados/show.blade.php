@@ -1,18 +1,27 @@
 @php
-    $persona = $empleado->persona;
+    $persona = $persona ?? $empleado?->persona;
+    $desdePostulaciones = request()->query('from') === 'postulaciones';
+    $requerimientoId = request()->query('requerimiento');
+    $urlVolver = $desdePostulaciones
+        ? ($requerimientoId ? route('postulaciones.show', $requerimientoId) : route('postulaciones.index'))
+        : route('empleados.index');
     $nombreCompleto = trim(($persona?->nombres ?? '').' '.($persona?->apellidos ?? ''));
-    $nombreCompleto = $nombreCompleto !== '' ? $nombreCompleto : 'Empleado sin datos personales';
-    $tecnicas = data_get($persona?->habilidades, 'tecnicas', []);
-    $blandas = data_get($persona?->habilidades, 'blandas', []);
-    $tecnicas = is_array($tecnicas) ? $tecnicas : [];
-    $blandas = is_array($blandas) ? $blandas : [];
+    $nombreCompleto = $nombreCompleto !== ''
+        ? $nombreCompleto
+        : ($empleado ? 'Empleado sin datos personales' : 'Candidato sin datos personales');
+    $tecnicas = $persona?->habilidadesTecnicas() ?? [];
+    $blandas = $persona?->habilidadesBlandas() ?? [];
+    $etiquetaExpediente = $empleado ? 'Expediente de personal' : 'Perfil del candidato';
 @endphp
 
-<x-admin-layout :title="'Empleado · '.$nombreCompleto">
+<x-admin-layout :title="($empleado ? 'Empleado' : 'Candidato').' · '.$nombreCompleto">
     <x-slot name="header">
         <div class="flex min-w-0 items-center gap-2 text-sm">
-            <a href="{{ route('empleados.index') }}" class="shrink-0 text-stone-500 transition hover:text-stone-900">
-                Empleados
+            <a
+                href="{{ $desdePostulaciones ? route('postulaciones.index') : route('empleados.index') }}"
+                class="shrink-0 text-stone-500 transition hover:text-stone-900"
+            >
+                {{ $desdePostulaciones ? 'Postulaciones' : 'Empleados' }}
             </a>
             <span class="text-stone-300">/</span>
             <span class="truncate font-medium text-stone-900">{{ $nombreCompleto }}</span>
@@ -20,8 +29,10 @@
     </x-slot>
 
     <x-slot name="actions">
-        <x-button variant="secondary" size="sm" :href="route('empleados.index')">Volver</x-button>
-        <x-button variant="primary" size="sm" :href="route('empleados.edit', $empleado)">Editar</x-button>
+        <x-button variant="secondary" size="sm" :href="$urlVolver">Volver</x-button>
+        @if ($empleado && ! $desdePostulaciones)
+            <x-button variant="primary" size="sm" :href="route('empleados.edit', $empleado)">Editar</x-button>
+        @endif
     </x-slot>
 
     <div class="-m-8 min-h-[calc(100vh-4rem)] bg-white p-8">
@@ -35,22 +46,30 @@
 
                         <div>
                             <p class="text-[11px] font-semibold uppercase tracking-[0.2em] text-amber-900">
-                                Expediente de personal
+                                {{ $etiquetaExpediente }}
                             </p>
                             <h1 class="mt-1 text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl">
                                 {{ $nombreCompleto }}
                             </h1>
                             <p class="mt-1 text-sm text-stone-500">
-                                {{ $empleado->rol?->nombre_rol ?? 'Sin rol asignado' }}
+                                @if ($empleado)
+                                    {{ $empleado->rol?->nombre_rol ?? 'Sin rol asignado' }}
+                                @else
+                                    Candidato en proceso de selección
+                                @endif
                             </p>
                         </div>
                     </div>
 
                     <div class="flex shrink-0 items-center gap-2">
-                        @if ($empleado->activo)
-                            <x-badge variant="success">Activo</x-badge>
+                        @if ($empleado)
+                            @if ($empleado->activo)
+                                <x-badge variant="success">Activo</x-badge>
+                            @else
+                                <x-badge variant="danger">Inactivo</x-badge>
+                            @endif
                         @else
-                            <x-badge variant="danger">Inactivo</x-badge>
+                            <x-badge variant="info">Candidato</x-badge>
                         @endif
                     </div>
                 </header>
@@ -76,17 +95,19 @@
                             <dd class="mt-1 break-all text-sm font-medium text-stone-900">{{ $persona?->correo ?: 'Sin correo registrado' }}</dd>
                         </div>
 
-                        <div class="rounded-lg border border-stone-200 bg-[#FAF7F2] p-4">
-                            <dt class="text-[11px] font-semibold uppercase tracking-wider text-stone-500">Rol corporativo</dt>
-                            <dd class="mt-1 text-sm font-medium text-stone-900">{{ $empleado->rol?->nombre_rol ?? 'Sin rol asignado' }}</dd>
-                        </div>
+                        @if ($empleado)
+                            <div class="rounded-lg border border-stone-200 bg-[#FAF7F2] p-4">
+                                <dt class="text-[11px] font-semibold uppercase tracking-wider text-stone-500">Rol corporativo</dt>
+                                <dd class="mt-1 text-sm font-medium text-stone-900">{{ $empleado->rol?->nombre_rol ?? 'Sin rol asignado' }}</dd>
+                            </div>
 
-                        <div class="rounded-lg border border-stone-200 bg-[#FAF7F2] p-4">
-                            <dt class="text-[11px] font-semibold uppercase tracking-wider text-stone-500">Fecha de incorporación</dt>
-                            <dd class="mt-1 text-sm font-medium text-stone-900">
-                                {{ $empleado->fec_incorporacion?->format('d/m/Y') ?? '—' }}
-                            </dd>
-                        </div>
+                            <div class="rounded-lg border border-stone-200 bg-[#FAF7F2] p-4">
+                                <dt class="text-[11px] font-semibold uppercase tracking-wider text-stone-500">Fecha de incorporación</dt>
+                                <dd class="mt-1 text-sm font-medium text-stone-900">
+                                    {{ $empleado->fec_incorporacion?->format('d/m/Y') ?? '—' }}
+                                </dd>
+                            </div>
+                        @endif
                     </dl>
                 </section>
 
@@ -136,28 +157,30 @@
                 </section>
 
                 <footer class="flex flex-wrap items-center justify-between gap-3 pt-6">
-                    <x-button variant="secondary" :href="route('empleados.index')">
+                    <x-button variant="secondary" :href="$urlVolver">
                         Volver al listado
                     </x-button>
 
-                    <div class="flex flex-wrap items-center gap-2">
-                        <x-confirm-modal
-                            :title="$empleado->activo ? 'Deshabilitar empleado' : 'Habilitar empleado'"
-                            :description="$empleado->activo
-                                ? '¿Deshabilitar a '.$nombreCompleto.'? El registro se conservará y podrás habilitarlo nuevamente.'
-                                : '¿Habilitar a '.$nombreCompleto.'? El colaborador volverá a estar disponible para asignaciones.'"
-                            :confirm-label="$empleado->activo ? 'Deshabilitar' : 'Habilitar'"
-                            :variant="$empleado->activo ? 'danger' : 'success'"
-                            :action="route('empleados.deshabilitar', $empleado)"
-                            method="PATCH"
-                        >
-                            {{ $empleado->activo ? 'Deshabilitar' : 'Habilitar' }}
-                        </x-confirm-modal>
+                    @if ($empleado && ! $desdePostulaciones)
+                        <div class="flex flex-wrap items-center gap-2">
+                            <x-confirm-modal
+                                :title="$empleado->activo ? 'Deshabilitar empleado' : 'Habilitar empleado'"
+                                :description="$empleado->activo
+                                    ? '¿Deshabilitar a '.$nombreCompleto.'? El registro se conservará y podrás habilitarlo nuevamente.'
+                                    : '¿Habilitar a '.$nombreCompleto.'? El colaborador volverá a estar disponible para asignaciones.'"
+                                :confirm-label="$empleado->activo ? 'Deshabilitar' : 'Habilitar'"
+                                :variant="$empleado->activo ? 'danger' : 'success'"
+                                :action="route('empleados.deshabilitar', $empleado)"
+                                method="PATCH"
+                            >
+                                {{ $empleado->activo ? 'Deshabilitar' : 'Habilitar' }}
+                            </x-confirm-modal>
 
-                        <x-button variant="primary" :href="route('empleados.edit', $empleado)">
-                            Editar empleado
-                        </x-button>
-                    </div>
+                            <x-button variant="primary" :href="route('empleados.edit', $empleado)">
+                                Editar empleado
+                            </x-button>
+                        </div>
+                    @endif
                 </footer>
             </div>
         </article>
