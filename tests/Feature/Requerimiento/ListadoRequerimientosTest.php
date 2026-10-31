@@ -101,6 +101,12 @@ class ListadoRequerimientosTest extends TestCase
         $this->get(route('requerimientos.index', ['desde' => '2026-12-01', 'hasta' => '2026-12-31']))
             ->assertSee('Desarrollador Backend')->assertDontSee('Analista Contable')->assertDontSee('Desarrollador Frontend');
 
+        // Dynamic filters: no "Buscar" button, the listing zones are replaceable.
+        $this->get(route('requerimientos.index'))
+            ->assertSee('x-data="filtrosDinamicos"', false)
+            ->assertSee('data-dinamico="resultados"', false)
+            ->assertDontSee('>Buscar</button>', false);
+
         // No results and invalid values.
         $this->get(route('requerimientos.index', ['q' => 'inexistente']))
             ->assertSee('Sin resultados para la búsqueda');

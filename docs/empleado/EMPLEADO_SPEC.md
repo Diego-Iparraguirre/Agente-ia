@@ -34,6 +34,24 @@ La creación y actualización de empleados debe ejecutarse dentro de una transac
 
 ---
 
+### Datos obligatorios y aviso de registros incompletos
+- **Todos los datos del empleado son obligatorios:**
+  - Nombres y apellidos reales (no "desconocido").
+  - Celular de 9 dígitos.
+  - Correo válido.
+  - Al menos 1 habilidad técnica y al menos 1 habilidad blanda.
+- Se exigen en `StoreEmpleadoRequest` / `UpdateEmpleadoRequest` y en el wizard.
+- `Persona::camposFaltantes()` devuelve los datos faltantes o inválidos; `estaCompleta()` indica si no falta ninguno.
+- En `/empleados`, un aviso ámbar muestra cuántos empleados **activos** tienen datos incompletos, con el botón "Ver incompletos" (`?incompletos=1`).
+  - Cada fila incompleta muestra el badge "Datos incompletos" con los faltantes en el `title`, y su botón "Editar" pasa a "Completar".
+  - Los empleados que vienen de una contratación externa muestran "Contratado desde CV/LinkedIn" (`Persona::candidatoOrigen()`).
+- El perfil de un empleado incompleto muestra "Registro incompleto. Faltan: …" con el botón "Completar datos".
+
+### Búsqueda dinámica
+- `q` filtra por nombres y/o apellidos (cada palabra debe aparecer en alguno de los dos campos).
+- Se acumula con estado, rol e incompletos.
+- Se actualiza al escribir, sin botón (componente `filtrosDinamicos`).
+
 ### Altas desde el reclutamiento
 - Además del CRUD, un empleado nace al **contratar a un candidato externo** en Postulaciones: se crea su `persona` con los datos del candidato y un `empleado` activo con el rol elegido en el modal de contratación. Los candidatos no contratados nunca se guardan en `persona` (ver `docs/postulaciones/POSTULACIONES_SPEC.md`).
 

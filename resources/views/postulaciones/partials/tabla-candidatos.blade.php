@@ -7,6 +7,8 @@
     no state badges next to the buttons (the row color marks the hired ones).
 --}}
 @php
+    // LinkedIn profiles rarely list skills, so that table does not show the match.
+    $mostrarCoincidencia = $origen !== 'linkedin';
     $hayContratados = collect($candidatos)->contains(fn (array $c): bool => $c['postulacion']?->estaContratada() === true);
 @endphp
 
@@ -17,7 +19,7 @@
     </p>
 @endif
 
-<x-table flush :headers="['Candidato', 'Contacto', 'Coincidencia', 'Acciones']">
+<x-table flush :headers="$mostrarCoincidencia ? ['Candidato', 'Contacto', 'Coincidencia', 'Acciones'] : ['Candidato', 'Contacto', 'Acciones']">
     @foreach ($candidatos as $candidato)
         @php
             $persona = $candidato['persona'];
@@ -67,12 +69,14 @@
                 <p class="mt-0.5 text-xs text-stone-500">{{ $persona?->correo ?: 'Sin correo registrado' }}</p>
             </td>
 
-            <td class="px-6 py-4">
-                <x-badge :variant="$varianteMatch">{{ $porcentaje }}%</x-badge>
-                <p class="mt-1 text-[11px] text-stone-500">
-                    {{ count($candidato['coincidencias']) }} de {{ count($tecnicas) }} habilidades
-                </p>
-            </td>
+            @if ($mostrarCoincidencia)
+                <td class="px-6 py-4">
+                    <x-badge :variant="$varianteMatch">{{ $porcentaje }}%</x-badge>
+                    <p class="mt-1 text-[11px] text-stone-500">
+                        {{ count($candidato['coincidencias']) }} de {{ count($tecnicas) }} habilidades
+                    </p>
+                </td>
+            @endif
 
             <td class="whitespace-nowrap px-6 py-4">
                 <div class="flex flex-nowrap items-center justify-end gap-2">

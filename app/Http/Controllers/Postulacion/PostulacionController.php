@@ -63,8 +63,16 @@ class PostulacionController extends Controller
             $estado = 'firmado';
         }
 
+        $busqueda = mb_substr(trim((string) $request->query('q')), 0, 100);
+
         $requerimientos = Requerimiento::query()
             ->with(['empleado.persona', 'departamento', 'modalidad'])
+            ->when($busqueda !== '', function ($query) use ($busqueda): void {
+                // Every word must appear in the requirement title.
+                foreach (preg_split('/\s+/u', $busqueda) ?: [] as $palabra) {
+                    $query->where('titulo', 'like', $this->patronLike($palabra));
+                }
+            })
             ->withCount('postulaciones')
             ->withCount('postulacionesContratadas')
             ->withExists(['escaneosLinkedin as escaneo_linkedin_activo' => fn ($query) => $query->activos()])
@@ -76,7 +84,16 @@ class PostulacionController extends Controller
         return view('postulaciones.index', [
             'requerimientos' => $requerimientos,
             'estado' => $estado,
+            'busqueda' => $busqueda,
         ]);
+    }
+
+    /**
+     * `like` pattern that treats % and _ typed by the user as literal characters.
+     */
+    private function patronLike(string $texto): string
+    {
+        return '%'.addcslashes($texto, '%_\\').'%';
     }
 
     /**
@@ -98,7 +115,7 @@ class PostulacionController extends Controller
         $postulaciones = $requerimiento->postulaciones;
 
         $cvs = $this->candidatosPostulados($this->postulacionesPorOrigen($postulaciones, OrigenCandidato::CV), $requerimiento);
-        $linkedin = $this->candidatosPostulados($this->postulacionesPorOrigen($postulaciones, OrigenCandidato::LINKEDIN), $requerimiento);
+        $linkedin = $this->candidatosPostulados($this->postulacionesPorOrigen($postulaciones, OrigenCandidato::LINKEDIN), $requerimiento, porCoincidencia: false);
 
         $panel = $this->datosPanel($requerimiento);
 
@@ -333,7 +350,8 @@ class PostulacionController extends Controller
             $requerimiento->load(['postulaciones.persona', 'postulaciones.candidato', 'postulaciones.origen']);
             $linkedin = $this->candidatosPostulados(
                 $this->postulacionesPorOrigen($requerimiento->postulaciones, OrigenCandidato::LINKEDIN),
-                $requerimiento
+                $requerimiento,
+                porCoincidencia: false
             );
             $avisoPipeline = $requerimiento->avisoPipelineCerrado();
 
@@ -705,7 +723,7 @@ class PostulacionController extends Controller
      * @param  Collection<int, Postulacion>  $postulaciones
      * @return \Illuminate\Support\Collection<int, array<string, mixed>>
      */
-    private function candidatosPostulados(Collection $postulaciones, Requerimiento $requerimiento): \Illuminate\Support\Collection
+    private function candidatosPostulados(Collection $postulaciones, Requerimiento $requerimiento, bool $porCoincidencia = true): \Illuminate\Support\Collection
     {
         $habilidadesRequeridas = $requerimiento->habilidadesTecnicas();
 
@@ -717,6 +735,14 @@ class PostulacionController extends Controller
             ])
             ->values()
             ->all();
+
+        if (! $porCoincidencia) {
+            // No visible match (LinkedIn): hired first, then the most recent applications.
+            usort($candidatos, fn (array $a, array $b): int => [$b['postulacion']->estaContratada(), $b['postulacion']->getKey()]
+                <=> [$a['postulacion']->estaContratada(), $a['postulacion']->getKey()]);
+
+            return collect($candidatos);
+        }
 
         return collect($this->ordenarCandidatos($candidatos));
     }

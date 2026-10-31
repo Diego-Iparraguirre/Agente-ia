@@ -89,6 +89,7 @@ Gestionar el ciclo de vida de los requerimientos de personal: creación asistida
   - Select de departamento (`departamento`).
   - Rango de fecha límite (`desde` / `hasta`).
   - Los valores inválidos se ignoran. "Limpiar filtros" vuelve al listado completo.
+  - **Sin botón "Buscar":** los resultados se actualizan al escribir (con 350 ms de espera) o al cambiar un filtro, sin recargar la página (`filtrosDinamicos`).
 - **Formulario de creación/edición:** el título del puesto tiene su propia tarjeta ("Título del puesto", con el badge "Asistido por IA"), separada de "Datos generales", igual que el "Perfil de competencias".
 - **Lógica de botones por fila:**
   - **Si NO está firmado:**

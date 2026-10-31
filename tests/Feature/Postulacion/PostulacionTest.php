@@ -456,6 +456,28 @@ class PostulacionTest extends TestCase
             ->assertDontSee($firmado->titulo);
     }
 
+    public function test_requirements_directory_can_be_searched_by_title(): void
+    {
+        $this->crearRequerimiento(['titulo' => 'Desarrollador Backend', 'estado' => 'firmado']);
+        $this->crearRequerimiento(['titulo' => 'Analista de Datos', 'estado' => 'firmado']);
+        $this->crearRequerimiento(['titulo' => 'Desarrollador Mobile', 'estado' => 'completo']);
+
+        $this->get(route('postulaciones.index', ['q' => 'desarrollador']))
+            ->assertOk()
+            ->assertSee('Desarrollador Backend')
+            ->assertDontSee('Analista de Datos')
+            ->assertDontSee('Desarrollador Mobile')
+            ->assertSee('data-dinamico="resultados"', false)
+            ->assertSee('estado=completo&amp;q=desarrollador', false);
+
+        $this->get(route('postulaciones.index', ['q' => 'desarrollador', 'estado' => 'todos']))
+            ->assertSee('Desarrollador Backend')
+            ->assertSee('Desarrollador Mobile');
+
+        $this->get(route('postulaciones.index', ['q' => 'inexistente']))
+            ->assertSee('Sin requerimientos para la búsqueda');
+    }
+
     public function test_linkedin_scan_accepts_the_n8n_agent_variant_payload(): void
     {
         $requerimiento = $this->crearRequerimiento();
@@ -750,9 +772,11 @@ class PostulacionTest extends TestCase
         EscaneoLinkedin::create(['fk_requerimiento' => $requerimiento->id, 'estado' => EscaneoLinkedin::COMPLETADO]);
         $tabla = $this->getJson(route('postulaciones.linkedin.estado', $requerimiento))->json('tabla');
 
+        // LinkedIn does not show the skills match column.
         $this->assertStringContainsString('Lucía Linkedin', $tabla);
-        $this->assertStringContainsString('50%', $tabla);
-        $this->assertStringContainsString('1 de 2 habilidades', $tabla);
+        $this->assertStringNotContainsString('50%', $tabla);
+        $this->assertStringNotContainsString('habilidades', $tabla);
+        $this->assertStringNotContainsString('>Coincidencia<', preg_replace('/\s+/', '', $tabla));
         $this->assertStringContainsString('Degradar', $tabla);
         $this->assertStringNotContainsString('Evaluado', $tabla);
         $this->assertStringNotContainsString('Inicial', $tabla);

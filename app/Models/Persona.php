@@ -32,4 +32,36 @@ class Persona extends Model
     {
         return $this->hasMany(Postulacion::class, 'fk_persona');
     }
+
+    /**
+     * External candidate this person was hired from (CV / LinkedIn), if any.
+     */
+    public function candidatoOrigen(): HasOne
+    {
+        return $this->hasOne(CandidatoExterno::class, 'fk_persona_contratada');
+    }
+
+    /**
+     * Required employee data that is missing or invalid (all of it is mandatory).
+     *
+     * @return list<string>
+     */
+    public function camposFaltantes(): array
+    {
+        $sinDato = fn (?string $valor): bool => $valor === null || trim($valor) === '' || mb_strtolower(trim($valor)) === 'desconocido';
+
+        return array_keys(array_filter([
+            'Nombres' => $sinDato($this->nombres),
+            'Apellidos' => $sinDato($this->apellidos),
+            'Celular (9 dígitos)' => ! preg_match('/^[0-9]{9}$/', (string) $this->celular),
+            'Correo' => $sinDato($this->correo),
+            'Habilidades técnicas' => $this->habilidadesTecnicas() === [],
+            'Habilidades blandas' => $this->habilidadesBlandas() === [],
+        ]));
+    }
+
+    public function estaCompleta(): bool
+    {
+        return $this->camposFaltantes() === [];
+    }
 }

@@ -41,31 +41,22 @@
             action="{{ route('requerimientos.index') }}"
             class="space-y-4 rounded-xl border border-stone-200 bg-white p-4 shadow-sm"
             role="search"
-            x-data
+            x-data="filtrosDinamicos"
+            x-on:submit.prevent="actualizar()"
+            x-on:change="actualizar()"
         >
             <input type="hidden" name="estado" value="{{ $filtros['estado'] }}">
 
             <div class="flex flex-col gap-4 lg:flex-row lg:items-end">
-                <div class="flex-1">
-                    <label for="q" class="{{ $filtroLabel }}">Buscar</label>
-                    <div class="relative">
-                        <svg class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
-                        </svg>
-                        <input
-                            id="q"
-                            name="q"
-                            type="search"
-                            value="{{ $filtros['q'] }}"
-                            placeholder="Título del puesto o nombre del reclutador"
-                            class="{{ $filtroInput }} pl-9"
-                        >
-                    </div>
-                </div>
+                <x-busqueda
+                    class="flex-1"
+                    :value="$filtros['q']"
+                    placeholder="Título del puesto o nombre del reclutador"
+                />
 
                 <div class="lg:w-56">
                     <label for="departamento" class="{{ $filtroLabel }}">Departamento</label>
-                    <select id="departamento" name="departamento" x-on:change="$el.form.submit()" class="{{ $filtroInput }} pr-9">
+                    <select id="departamento" name="departamento" class="{{ $filtroInput }} pr-9">
                         <option value="">Todos los departamentos</option>
                         @foreach ($departamentos as $departamento)
                             <option value="{{ $departamento->id }}" @selected($filtros['departamento'] === $departamento->id)>
@@ -78,19 +69,21 @@
                 <div class="grid grid-cols-2 gap-3 lg:w-80">
                     <div>
                         <label for="desde" class="{{ $filtroLabel }}">Fecha límite desde</label>
-                        <input id="desde" name="desde" type="date" value="{{ $filtros['desde'] }}" x-on:change="$el.form.submit()" class="{{ $filtroInput }}">
+                        <input id="desde" name="desde" type="date" value="{{ $filtros['desde'] }}" class="{{ $filtroInput }}">
                     </div>
                     <div>
                         <label for="hasta" class="{{ $filtroLabel }}">Hasta</label>
-                        <input id="hasta" name="hasta" type="date" value="{{ $filtros['hasta'] }}" x-on:change="$el.form.submit()" class="{{ $filtroInput }}">
+                        <input id="hasta" name="hasta" type="date" value="{{ $filtros['hasta'] }}" class="{{ $filtroInput }}">
                     </div>
                 </div>
 
-                <x-button type="submit" variant="primary" class="shrink-0">Buscar</x-button>
+                <noscript>
+                    <x-button type="submit" variant="primary" class="shrink-0">Filtrar</x-button>
+                </noscript>
             </div>
 
             <div class="flex flex-col gap-3 border-t border-stone-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
-                <nav class="flex flex-wrap items-center gap-2" aria-label="Filtrar por estado">
+                <nav class="flex flex-wrap items-center gap-2" aria-label="Filtrar por estado" data-dinamico="pills">
                     @foreach ($estadosFiltro as $valor => $etiqueta)
                         <a
                             href="{{ route('requerimientos.index', array_merge(request()->except(['estado', 'page']), ['estado' => $valor])) }}"
@@ -105,7 +98,7 @@
                     @endforeach
                 </nav>
 
-                <div class="flex items-center gap-3 text-xs text-stone-500">
+                <div class="flex items-center gap-3 text-xs text-stone-500" data-dinamico="resumen">
                     <span>{{ $requerimientos->total() }} {{ $requerimientos->total() === 1 ? 'requerimiento' : 'requerimientos' }}</span>
                     @if ($hayFiltros)
                         <x-button variant="secondary" size="sm" :href="route('requerimientos.index')">Limpiar filtros</x-button>
@@ -114,6 +107,7 @@
             </div>
         </form>
 
+        <div data-dinamico="resultados" class="space-y-6">
         @if ($requerimientos->isEmpty())
             <x-card>
                 <div class="flex flex-col items-center justify-center px-6 py-12 text-center">
@@ -238,5 +232,6 @@
                 </div>
             @endif
         @endif
+        </div>
     </div>
 </x-admin-layout>

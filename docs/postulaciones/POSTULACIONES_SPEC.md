@@ -61,6 +61,7 @@ Administrar el proceso de captación y evaluación de candidatos por requerimien
 
 ### A. Vista Principal: Directorio de Requerimientos (`index.blade.php`)
 - **Filtros superiores (Pills):** "Todos", "Firmados", "Completos". La vista inicial por defecto es **Firmados** (requerimientos con el pipeline abierto); "Todos" usa `?estado=todos`.
+- **Búsqueda dinámica** por nombre del requerimiento (`q`, cada palabra en el título), acumulable con el estado y sin botón (`filtrosDinamicos`). Las pills conservan la búsqueda.
 - **Grid de Cards institucionales:**
   - Estilo: Fondo blanco (`bg-white`), borde sutil (`border border-stone-200`), esquinas redondeadas (`rounded-2xl`).
   - Datos mostrados:
@@ -105,7 +106,7 @@ Administrar el proceso de captación y evaluación de candidatos por requerimien
    - Botón superior "Escanear candidatos en LinkedIn". Dispara petición a n8n pasando habilidades técnicas del requerimiento.
    - n8n consulta la API externa, sintetiza hasta 5 perfiles en un solo llamado a LLM y retorna los datos a Laravel.
    - El backend registra en `persona` y `postulacion` (`fk_origen = LinkedIn`, `enlace_perfil`).
-   - Tabla: ver **Tabla común de candidatos** (subtítulo: "Postuló el …"; acción extra "Abrir LinkedIn"). La coincidencia usa solo las habilidades técnicas, porque LinkedIn a menudo no trae habilidades blandas.
+   - Tabla: ver **Tabla común de candidatos** (subtítulo: "Postuló el …"; acción extra "Abrir LinkedIn"), **sin la columna Coincidencia**, porque los perfiles de LinkedIn rara vez listan habilidades. Orden: contratados primero y luego los más recientes. El perfil del candidato sigue marcando las habilidades en verde/rojo.
 
 #### Tabla común de candidatos (`partials/tabla-candidatos.blade.php`)
 - Las pestañas Internos, CV y LinkedIn usan la misma tabla (`<x-table flush>`, sin borde redondeado propio).

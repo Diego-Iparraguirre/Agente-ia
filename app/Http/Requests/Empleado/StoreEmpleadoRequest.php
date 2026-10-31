@@ -52,15 +52,33 @@ class StoreEmpleadoRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'nombres' => ['required', 'string', 'max:150'],
-            'apellidos' => ['required', 'string', 'max:150'],
+            // Every employee field is mandatory (hired external candidates must complete them).
+            'nombres' => ['required', 'string', 'max:150', 'not_in:desconocido,Desconocido,DESCONOCIDO'],
+            'apellidos' => ['required', 'string', 'max:150', 'not_in:desconocido,Desconocido,DESCONOCIDO'],
             'celular' => ['required', 'regex:/^[0-9]{9}$/'],
-            'correo' => ['nullable', 'email:rfc,dns', 'max:100'],
+            'correo' => ['required', 'email:rfc,dns', 'max:100'],
             'fk_rol' => ['required', 'exists:rol,id'],
-            'habilidades_tecnicas' => ['nullable', 'array'],
+            'habilidades_tecnicas' => ['required', 'array', 'min:1'],
             'habilidades_tecnicas.*' => ['string', 'max:50'],
-            'habilidades_blandas' => ['nullable', 'array'],
+            'habilidades_blandas' => ['required', 'array', 'min:1'],
             'habilidades_blandas.*' => ['string', 'max:50'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'nombres.not_in' => 'Ingresa los nombres reales del empleado.',
+            'apellidos.not_in' => 'Ingresa los apellidos reales del empleado.',
+            'celular.regex' => 'El celular debe tener exactamente 9 dígitos.',
+            'correo.required' => 'El correo es obligatorio.',
+            'habilidades_tecnicas.required' => 'Registra al menos una habilidad técnica.',
+            'habilidades_tecnicas.min' => 'Registra al menos una habilidad técnica.',
+            'habilidades_blandas.required' => 'Registra al menos una habilidad blanda.',
+            'habilidades_blandas.min' => 'Registra al menos una habilidad blanda.',
         ];
     }
 

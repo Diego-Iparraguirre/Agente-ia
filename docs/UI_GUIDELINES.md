@@ -206,7 +206,15 @@ return redirect()
     ->with('success', 'Requerimiento aprobado y firmado digitalmente.');
 ```
 
-### C. Regla de Interacción
+### C. Filtros dinámicos (`filtrosDinamicos` + `x-busqueda`)
+- Los listados con búsqueda **no usan un botón "Buscar"**: filtran al escribir y al cambiar un select o una fecha.
+- **Formulario:** `<form method="GET" x-data="filtrosDinamicos" x-on:submit.prevent="actualizar()" x-on:change="actualizar()">`.
+- **Caja de texto:** componente `<x-busqueda :value="$q" placeholder="…" />`. Espera 350 ms después de la última tecla (debounce), muestra un indicador mientras carga y conserva el foco.
+- **Zonas que cambian:** se marcan con `data-dinamico="clave"`, por ejemplo `resultados`, `pills`, `resumen` o `aviso-incompletos`. El componente pide la misma URL con `fetch`, reemplaza esas zonas con las de la respuesta y actualiza la URL con `history.replaceState`. Si falla, navega normalmente.
+- **Sin JavaScript:** queda un botón dentro de `<noscript>`.
+- Las pills de estado siguen siendo enlaces y deben conservar los demás filtros (`q`, etc.).
+
+### D. Regla de Interacción
 - No usar `alert()` ni `confirm()` nativos del navegador en vistas administrativas.
 - Toda confirmación destructiva o irreversible debe resolverse con `x-confirm-modal`.
 - Las acciones que requieren reautenticación deben incluir un campo `password` en el slot `body` y validarse en el backend con `required|current_password`.

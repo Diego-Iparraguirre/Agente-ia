@@ -159,7 +159,7 @@
 
                     <div>
                         <label for="correo" class="{{ $labelClass }}">
-                            Correo electrónico
+                            Correo electrónico <span class="text-red-600">*</span>
                         </label>
                         <input
                             id="correo"
@@ -172,7 +172,7 @@
                             placeholder="nombre@empresa.com"
                             @class([$inputClass, $errorClass => $errors->has('correo')])
                         >
-                        <p class="mt-1 text-xs text-stone-500">Opcional. Debe tener un formato de correo válido.</p>
+                        <p class="mt-1 text-xs text-stone-500">Obligatorio. Debe tener un formato de correo válido.</p>
                         <p x-show="errores.correo" x-text="errores.correo" class="mt-1 text-xs text-red-600"></p>
                         <x-input-error :messages="$errors->get('correo')" class="mt-1" />
                     </div>
@@ -222,7 +222,7 @@
 
                     <div>
                         <label for="nueva_tecnica" class="{{ $labelClass }}">
-                            Habilidades técnicas
+                            Habilidades técnicas <span class="text-red-600">*</span>
                         </label>
                         <div class="flex flex-col gap-2 sm:flex-row">
                             <input
@@ -269,7 +269,7 @@
 
                     <div>
                         <label for="nueva_blanda" class="{{ $labelClass }}">
-                            Habilidades blandas
+                            Habilidades blandas <span class="text-red-600">*</span>
                         </label>
                         <div class="flex flex-col gap-2 sm:flex-row">
                             <input
@@ -383,7 +383,10 @@
                     valido = false;
                 }
 
-                if (correo !== '' && ! /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) {
+                if (correo === '') {
+                    this.errores.correo = 'El correo es obligatorio.';
+                    valido = false;
+                } else if (! /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) {
                     this.errores.correo = 'Ingresa un correo electrónico válido.';
                     valido = false;
                 }

@@ -35,8 +35,23 @@ class EmpleadoController extends Controller
             $rolSeleccionado = null;
         }
 
+        $busqueda = mb_substr(trim((string) $request->query('q')), 0, 100);
+        $soloIncompletos = $request->boolean('incompletos');
+        $idsIncompletos = $this->idsEmpleadosIncompletos();
+
         $empleados = Empleado::query()
-            ->with(['persona', 'rol'])
+            ->with(['persona.candidatoOrigen', 'rol'])
+            ->when($busqueda !== '', function ($query) use ($busqueda): void {
+                // Every word must appear in the names or surnames.
+                foreach (preg_split('/\s+/u', $busqueda) ?: [] as $palabra) {
+                    $patron = '%'.addcslashes($palabra, '%_\\').'%';
+
+                    $query->whereHas('persona', fn ($persona) => $persona
+                        ->where('nombres', 'like', $patron)
+                        ->orWhere('apellidos', 'like', $patron));
+                }
+            })
+            ->when($soloIncompletos, fn ($query) => $query->whereIn('id', $idsIncompletos))
             ->when($estado === 'activo', fn ($query) => $query->where('activo', true))
             ->when($estado === 'inactivo', fn ($query) => $query->where('activo', false))
             ->when($rolSeleccionado !== null, fn ($query) => $query->where('fk_rol', $rolSeleccionado))
@@ -49,7 +64,28 @@ class EmpleadoController extends Controller
             'roles' => $this->roles(),
             'estado' => $estado,
             'rolSeleccionado' => $rolSeleccionado,
+            'busqueda' => $busqueda,
+            'soloIncompletos' => $soloIncompletos,
+            'totalIncompletos' => count($idsIncompletos),
         ]);
+    }
+
+    /**
+     * Active employees whose mandatory data is missing (typically recently hired
+     * external candidates). Evaluated in PHP: the JSON skills rule is not portable in SQL.
+     *
+     * @return list<int>
+     */
+    private function idsEmpleadosIncompletos(): array
+    {
+        return Empleado::query()
+            ->with('persona')
+            ->where('activo', true)
+            ->get()
+            ->filter(fn (Empleado $empleado): bool => $empleado->persona === null || ! $empleado->persona->estaCompleta())
+            ->map(fn (Empleado $empleado): int => (int) $empleado->getKey())
+            ->values()
+            ->all();
     }
 
     /**
