@@ -21,6 +21,7 @@ class Postulacion extends Model
 
     protected $fillable = [
         'fk_persona',
+        'fk_candidato',
         'fk_requerimiento',
         'fk_origen',
         'enlace_perfil',
@@ -46,6 +47,28 @@ class Postulacion extends Model
     public function persona(): BelongsTo
     {
         return $this->belongsTo(Persona::class, 'fk_persona');
+    }
+
+    /**
+     * External candidate (CV / LinkedIn) of the application, if any.
+     */
+    public function candidato(): BelongsTo
+    {
+        return $this->belongsTo(CandidatoExterno::class, 'fk_candidato');
+    }
+
+    public function esExterna(): bool
+    {
+        return $this->fk_candidato !== null;
+    }
+
+    /**
+     * The applicant: the person (internal, or external already hired) or the external candidate.
+     * Views must read applicant data through this method.
+     */
+    public function postulante(): Persona|CandidatoExterno|null
+    {
+        return $this->persona ?? $this->candidato;
     }
 
     public function requerimiento(): BelongsTo

@@ -58,7 +58,8 @@ El módulo de Empleados sigue el estándar completo: requests en `app/Http/Reque
 
 ### Personas y acceso
 - `User` (`users`): id, name, email (unique), email_verified_at, password, rol varchar(30) default 'reclutador', remember_token, timestamps. Helpers: `esAdmin()`, `esReclutador()`, `puedeFirmar()` (solo admin), `puedeGestionarPostulaciones()` (admin y reclutador). `DatabaseSeeder` crea `admin@example.com` (rol `admin`) y `test@example.com` (rol `reclutador`).
-- `Persona` (`persona`): id, nombres varchar(150), apellidos varchar(150), celular varchar(20), correo varchar(100) nullable, habilidades json nullable.
+- `Persona` (`persona`): id, nombres varchar(150), apellidos varchar(150), celular varchar(20), correo varchar(100) nullable, habilidades json nullable. Contiene **solo personal interno**: los candidatos externos viven en `candidato_externo` hasta ser contratados. Usa el trait `App\Models\Concerns\DatosDePostulante` (`nombre_completo`, `habilidadesTecnicas()`, `habilidadesBlandas()`).
+- `CandidatoExterno` (`candidato_externo`): id, nombres, apellidos, celular, correo, habilidades json, enlace_linkedin, cv_ruta (todos nullable), fk_persona_contratada nullable, contratado_at, timestamps. Usa el mismo trait. Al contratarse se crea su `persona` + `empleado` (rol elegido) y se vincula con `fk_persona_contratada`.
 - `Rol` (`rol`): id, nombre_rol varchar(50).
 - `Departamento` (`departamento`): id, nombre_departamento varchar(50).
 - `Modalidad` (`modalidad`): id, nombre_modalidad varchar(50).
@@ -67,7 +68,7 @@ El módulo de Empleados sigue el estándar completo: requests en `app/Http/Reque
 ### Requerimientos
 - `Requerimiento` (`requerimiento`): id, titulo varchar(255), fecha_limite date nullable, ruta_documento varchar(255) nullable, fk_empleado, detalles json nullable, estado enum(pendiente, firmado, completo) default 'pendiente', cantidad_vacantes int, fk_departamento, fk_modalidad. `belongsTo` Empleado, Departamento, Modalidad; `hasMany` Postulacion, FirmaRequerimiento.
 - `OrigenCandidato` (`origen_candidato`): id, nombre_origen varchar(50).
-- `Postulacion` (`postulacion`): id, fk_persona, fk_requerimiento, fk_origen, enlace_perfil varchar(255) nullable, doc_solicitud varchar(255) nullable, fec_postulacion date, estado enum(inicial, evaluado, contratado) default 'inicial', timestamps. Índice único (`fk_persona`, `fk_requerimiento`). `belongsTo` Persona, Requerimiento, OrigenCandidato.
+- `Postulacion` (`postulacion`): id, fk_persona nullable (internos y externos contratados), fk_candidato nullable (externos), fk_requerimiento, fk_origen, enlace_perfil varchar(255) nullable, doc_solicitud varchar(255) nullable, fec_postulacion date, estado enum(inicial, evaluado, contratado) default 'inicial', timestamps. Índices únicos (`fk_persona`, `fk_requerimiento`) y (`fk_candidato`, `fk_requerimiento`). `belongsTo` Persona, CandidatoExterno, Requerimiento, OrigenCandidato. Leer los datos del postulante con `postulante()`; nunca crear filas de `persona` para candidatos externos.
 - `ActaContratacion` (`acta_contratacion`): id, fk_requerimiento, fk_user, hash varchar(64) unique, hash_archivo varchar(64) nullable, ruta_documento varchar(255) nullable, ip_origen varchar(45) nullable, timestamps. `belongsTo` Requerimiento, User.
 
 ### Firmas

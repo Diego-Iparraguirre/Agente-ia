@@ -3,18 +3,22 @@
 namespace App\Http\Controllers\Postulacion;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Postulacion\ContratarRequest;
 use App\Http\Requests\Postulacion\GenerarActaRequest;
 use App\Http\Requests\Postulacion\SubirCvRequest;
 use App\Jobs\Postulacion\EscanearLinkedinJob;
 use App\Models\ActaContratacion;
+use App\Models\CandidatoExterno;
 use App\Models\Empleado;
 use App\Models\EscaneoLinkedin;
 use App\Models\OrigenCandidato;
 use App\Models\Persona;
 use App\Models\Postulacion;
 use App\Models\Requerimiento;
+use App\Models\Rol;
 use App\Services\Postulacion\CoincidenciaHabilidades;
 use App\Services\Postulacion\NormalizadorCandidatos;
+use App\Services\Postulacion\RegistroCandidatosExternos;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
@@ -44,6 +48,7 @@ class PostulacionController extends Controller
     public function __construct(
         private readonly NormalizadorCandidatos $normalizador,
         private readonly CoincidenciaHabilidades $coincidencia,
+        private readonly RegistroCandidatosExternos $registroCandidatos,
     ) {}
 
     /**
@@ -85,6 +90,7 @@ class PostulacionController extends Controller
             'departamento',
             'modalidad',
             'postulaciones.persona',
+            'postulaciones.candidato',
             'postulaciones.origen',
         ]);
 
@@ -115,7 +121,7 @@ class PostulacionController extends Controller
      */
     public function evaluados(Requerimiento $requerimiento): View
     {
-        $requerimiento->load(['postulaciones.persona', 'postulaciones.origen']);
+        $requerimiento->load(['postulaciones.persona', 'postulaciones.candidato', 'postulaciones.origen']);
 
         return view('postulaciones.partials.evaluados-contenido', [
             'requerimiento' => $requerimiento,
@@ -177,23 +183,25 @@ class PostulacionController extends Controller
                 $this->procesarCvConN8n($requerimiento, $ruta)
             );
 
-            DB::transaction(function () use ($candidato, $requerimiento, $ruta): void {
-                $persona = Persona::create([
-                    'nombres' => $candidato['nombres'],
-                    'apellidos' => $candidato['apellidos'],
-                    'celular' => $candidato['celular'],
-                    'correo' => $candidato['correo'],
-                    'habilidades' => $candidato['habilidades'],
+            // External candidates are stored outside `persona` until they are hired.
+            $yaPostulaba = DB::transaction(function () use ($candidato, $requerimiento, $ruta): bool {
+                $externo = $this->registroCandidatos->registrar($candidato, $ruta);
+
+                $postulacion = Postulacion::query()->firstOrNew([
+                    'fk_candidato' => $externo->getKey(),
+                    'fk_requerimiento' => $requerimiento->getKey(),
                 ]);
 
-                Postulacion::create([
-                    'fk_persona' => $persona->getKey(),
-                    'fk_requerimiento' => $requerimiento->getKey(),
-                    'fk_origen' => OrigenCandidato::idPorNombre(OrigenCandidato::CV),
+                $yaPostulaba = $postulacion->exists;
+
+                $postulacion->fill([
+                    'fk_origen' => $postulacion->fk_origen ?? OrigenCandidato::idPorNombre(OrigenCandidato::CV),
                     'doc_solicitud' => $ruta,
-                    'fec_postulacion' => now()->toDateString(),
-                    'estado' => Postulacion::ESTADO_INICIAL,
-                ]);
+                    'fec_postulacion' => $postulacion->fec_postulacion ?? now()->toDateString(),
+                    'estado' => $postulacion->estado ?? Postulacion::ESTADO_INICIAL,
+                ])->save();
+
+                return $yaPostulaba;
             });
         } catch (Throwable $excepcion) {
             Storage::disk(self::DISCO)->delete($ruta);
@@ -203,7 +211,9 @@ class PostulacionController extends Controller
             return back()->with('error', 'No se pudo registrar el currículum. Intenta nuevamente.');
         }
 
-        return back()->with('success', 'Currículum cargado y candidato registrado correctamente.');
+        return back()->with('success', $yaPostulaba
+            ? 'El candidato ya postulaba a este requerimiento: se actualizó su currículum.'
+            : 'Currículum cargado y candidato registrado correctamente.');
     }
 
     /**
@@ -320,7 +330,7 @@ class PostulacionController extends Controller
         $datos = ['escaneo' => $escaneo?->aEstado()];
 
         if ($escaneo && ! $escaneo->estaActivo()) {
-            $requerimiento->load(['postulaciones.persona', 'postulaciones.origen']);
+            $requerimiento->load(['postulaciones.persona', 'postulaciones.candidato', 'postulaciones.origen']);
             $linkedin = $this->candidatosPostulados(
                 $this->postulacionesPorOrigen($requerimiento->postulaciones, OrigenCandidato::LINKEDIN),
                 $requerimiento
@@ -383,10 +393,13 @@ class PostulacionController extends Controller
     /**
      * Hire an evaluated candidate respecting the requirement vacancy limit.
      */
-    public function contratar(Request $request, Postulacion $postulacion): RedirectResponse
+    public function contratar(ContratarRequest $request, Postulacion $postulacion): RedirectResponse
     {
+        $rolNuevoEmpleado = $request->validated('fk_rol');
+        $empleadoCreado = false;
+
         // The transaction returns a warning message when the hire cannot proceed.
-        $aviso = DB::transaction(function () use ($postulacion): ?string {
+        $aviso = DB::transaction(function () use ($postulacion, $rolNuevoEmpleado, &$empleadoCreado): ?string {
             $requerimiento = Requerimiento::query()
                 ->lockForUpdate()
                 ->findOrFail($postulacion->fk_requerimiento);
@@ -417,6 +430,12 @@ class PostulacionController extends Controller
                 return 'Límite de vacantes alcanzado.';
             }
 
+            // An external candidate becomes an internal employee when hired.
+            if ($postulacion->esExterna() && $postulacion->fk_persona === null) {
+                $this->convertirEnEmpleado($postulacion, (int) $rolNuevoEmpleado);
+                $empleadoCreado = true;
+            }
+
             $postulacion->update(['estado' => Postulacion::ESTADO_CONTRATADO]);
 
             if (($contratados + 1) >= $requerimiento->cantidad_vacantes) {
@@ -430,7 +449,42 @@ class PostulacionController extends Controller
             return back()->with('warning', $aviso);
         }
 
-        return back()->with('success', 'Candidato contratado. El requerimiento se actualizó según las vacantes cubiertas.');
+        return back()->with('success', $empleadoCreado
+            ? 'Candidato contratado y registrado como empleado activo. El requerimiento se actualizó según las vacantes cubiertas.'
+            : 'Candidato contratado. El requerimiento se actualizó según las vacantes cubiertas.');
+    }
+
+    /**
+     * Create the person and employee records of a hired external candidate and link them.
+     */
+    private function convertirEnEmpleado(Postulacion $postulacion, int $fkRol): void
+    {
+        $candidato = CandidatoExterno::query()->lockForUpdate()->findOrFail($postulacion->fk_candidato);
+
+        // A candidate already hired for another requirement keeps the same employee record.
+        $persona = $candidato->personaContratada ?? Persona::create([
+            'nombres' => $candidato->nombres,
+            'apellidos' => $candidato->apellidos,
+            'celular' => $candidato->celular,
+            'correo' => $candidato->correo,
+            'habilidades' => $candidato->habilidades,
+        ]);
+
+        if (! $persona->empleado()->exists()) {
+            Empleado::create([
+                'fk_persona' => $persona->getKey(),
+                'fk_rol' => $fkRol,
+                'fec_incorporacion' => now()->toDateString(),
+                'activo' => true,
+            ]);
+        }
+
+        $candidato->forceFill([
+            'fk_persona_contratada' => $persona->getKey(),
+            'contratado_at' => $candidato->contratado_at ?? now(),
+        ])->save();
+
+        $postulacion->fk_persona = $persona->getKey();
     }
 
     /**
@@ -481,7 +535,7 @@ class PostulacionController extends Controller
             $requerimiento->getKey(),
             $requerimiento->titulo,
             $requerimiento->cantidad_vacantes,
-            $contratados->map(fn (Postulacion $postulacion): string => $postulacion->getKey().':'.$postulacion->persona?->nombre_completo)->implode(','),
+            $contratados->map(fn (Postulacion $postulacion): string => $postulacion->getKey().':'.$postulacion->postulante()?->nombre_completo)->implode(','),
             $request->user()->getKey(),
             $request->ip(),
             $fecha->toIso8601String(),
@@ -518,7 +572,7 @@ class PostulacionController extends Controller
     private function contratadosDe(Requerimiento $requerimiento): Collection
     {
         return $requerimiento->postulaciones()
-            ->with(['persona', 'origen'])
+            ->with(['persona', 'candidato', 'origen'])
             ->where('estado', Postulacion::ESTADO_CONTRATADO)
             ->orderBy('id')
             ->get();
@@ -561,6 +615,30 @@ class PostulacionController extends Controller
     }
 
     /**
+     * Profile of an external candidate (not an employee), opened from the pipeline.
+     * Hired candidates are redirected to their employee profile.
+     */
+    public function verCandidato(Request $request, CandidatoExterno $candidato): View|RedirectResponse
+    {
+        $contexto = $request->only(['from', 'requerimiento']);
+
+        if ($candidato->personaContratada) {
+            return redirect()->route('empleados.persona.show', ['persona' => $candidato->personaContratada, ...$contexto]);
+        }
+
+        $requerimiento = $request->query('from') === 'postulaciones' && ctype_digit((string) $request->query('requerimiento'))
+            ? Requerimiento::query()->find((int) $request->query('requerimiento'))
+            : null;
+
+        return view('empleados.show', [
+            'empleado' => null,
+            'persona' => $candidato,
+            'requerimientoContexto' => $requerimiento,
+            'habilidadesRequeridas' => $requerimiento?->habilidadesTecnicas(),
+        ]);
+    }
+
+    /**
      * Public verification page for a closing act.
      */
     public function verificarActa(string $hash): View
@@ -571,6 +649,7 @@ class PostulacionController extends Controller
                 'requerimiento.departamento',
                 'requerimiento.modalidad',
                 'requerimiento.postulaciones.persona',
+                'requerimiento.postulaciones.candidato',
                 'requerimiento.postulaciones.origen',
                 'user',
             ])
@@ -599,15 +678,17 @@ class PostulacionController extends Controller
             ->get()
             ->map(function (Empleado $empleado) use ($habilidadesRequeridas, $postulaciones): ?array {
                 $persona = $empleado->persona;
+                $postulacion = $persona ? $postulaciones->get($persona->getKey()) : null;
 
-                if (! $persona) {
+                // Hired external candidates are listed in their origin tab (CV / LinkedIn), not here.
+                if (! $persona || $postulacion?->esExterna()) {
                     return null;
                 }
 
                 return [
                     'empleado' => $empleado,
                     'persona' => $persona,
-                    'postulacion' => $postulaciones->get($persona->getKey()),
+                    'postulacion' => $postulacion,
                     ...$this->coincidencia->calcular($habilidadesRequeridas, $persona->habilidadesTecnicas()),
                 ];
             })
@@ -631,8 +712,8 @@ class PostulacionController extends Controller
         $candidatos = $postulaciones
             ->map(fn (Postulacion $postulacion): array => [
                 'postulacion' => $postulacion,
-                'persona' => $postulacion->persona,
-                ...$this->coincidencia->calcular($habilidadesRequeridas, $postulacion->persona?->habilidadesTecnicas() ?? []),
+                'persona' => $postulacion->postulante(),
+                ...$this->coincidencia->calcular($habilidadesRequeridas, $postulacion->postulante()?->habilidadesTecnicas() ?? []),
             ])
             ->values()
             ->all();
@@ -701,6 +782,9 @@ class PostulacionController extends Controller
             'pipelineAbierto' => $avisoPipeline === null,
             'avisoPipeline' => $avisoPipeline,
             'puedeContratar' => $vacantesDisponibles > 0 && $avisoPipeline === null,
+            // Roles offered when hiring an external candidate (it becomes an employee).
+            'rolesContratacion' => Rol::query()->orderBy('nombre_rol')->get(),
+            'rolPorDefecto' => Rol::query()->where('nombre_rol', Rol::COLABORADOR)->value('id'),
         ];
     }
 

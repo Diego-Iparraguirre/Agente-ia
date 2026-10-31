@@ -12,29 +12,33 @@ Administrar el proceso de captación y evaluación de candidatos por requerimien
    - `id`: Clave primaria autoincremental.
    - `nombre_origen`: `varchar(50)` ('Interno', 'CV', 'LinkedIn'). Los tres valores se siembran en la migración y en `OrigenCandidatoSeeder`.
 
-2. **`persona`**:
-   - `id`: Clave primaria autoincremental.
-   - `nombres`: `varchar(150)`, nullable (los perfiles de LinkedIn usan `desconocido` cuando no hay dato).
-   - `apellidos`: `varchar(150)`, nullable (los perfiles de LinkedIn usan `desconocido` cuando no hay dato).
-   - `celular`: `varchar(20)`, nullable.
-   - `correo`: `varchar(100)`, nullable.
-   - `habilidades`: `json`, nullable (`{"tecnicas": [...], "blandas": [...]}`).
+2. **`persona`** (solo personal interno):
+   - `id`, `nombres`, `apellidos`, `celular`, `correo` y `habilidades` json (`{"tecnicas": [...], "blandas": [...]}`).
+   - Contiene **solo empleados**. Los candidatos externos no se guardan aquí hasta que se contratan.
 
-3. **`postulacion`**:
-   - `id`: Clave primaria autoincremental.
-   - `fk_persona`: Foránea a `persona(id)`.
-   - `fk_requerimiento`: Foránea a `requerimiento(id)`.
-   - `fk_origen`: Foránea a `origen_candidato(id)`.
-   - `enlace_perfil`: `varchar(255)`, nullable (utilizado en origen LinkedIn).
-   - `doc_solicitud`: `varchar(255)`, nullable (ruta relativa del archivo CV en el disco privado `local`: `storage/app/private/curriculums`).
+3. **`candidato_externo`** (candidatos de CV y LinkedIn, sin relación con el personal):
+   - `id`; `nombres`/`apellidos` varchar(150) nullable (pueden ser `desconocido` si la IA no los detecta); `celular` varchar(20) nullable; `correo` varchar(100) nullable (indexado); `habilidades` json nullable; `enlace_linkedin` varchar(255) nullable (indexado); `cv_ruta` varchar(255) nullable (último CV en el disco privado `local`); `timestamps`.
+   - `fk_persona_contratada` nullable → `persona` (`nullOnDelete`) y `contratado_at`: se completan solo cuando el candidato es contratado y se convierte en empleado.
+   - **Reutilización:** un CV o escaneo con el mismo `enlace_linkedin` o `correo` (sin distinguir mayúsculas) reutiliza el candidato existente y solo completa sus datos vacíos (`RegistroCandidatosExternos`). Así un externo puede postular a varios requerimientos sin duplicarse.
+
+4. **`postulacion`**:
+   - `id`: clave primaria autoincremental.
+   - `fk_persona`: foránea **nullable** a `persona(id)`. Siempre presente en las postulaciones internas; en las externas, se asigna al contratarse.
+   - `fk_candidato`: foránea **nullable** a `candidato_externo(id)` (`restrictOnDelete`). Siempre presente en las postulaciones de CV y LinkedIn.
+   - `fk_requerimiento`: foránea a `requerimiento(id)`.
+   - `fk_origen`: foránea a `origen_candidato(id)`.
+   - `enlace_perfil`: `varchar(255)`, nullable (LinkedIn enviado en esta postulación).
+   - `doc_solicitud`: `varchar(255)`, nullable (CV enviado en esta postulación, en el disco privado `local`: `storage/app/private/curriculums`).
    - `fec_postulacion`: `date` (asignada automáticamente al crear si no se envía).
    - `estado`: `enum('inicial', 'evaluado', 'contratado')`, por defecto `'inicial'`.
-   - **Restricción de unicidad obligatoria:**
-     ```php
-     $table->unique(['fk_persona', 'fk_requerimiento']);
-     ```
+   - **Restricciones de unicidad:** `(fk_persona, fk_requerimiento)` y `(fk_candidato, fk_requerimiento)`.
+   - `Postulacion::postulante()` devuelve la persona si existe (interno o externo contratado) o, si no, el candidato. Las vistas leen los datos del postulante solo mediante ese método.
 
-4. **`acta_contratacion`**:
+5. **Contratación de un externo:** dentro de la transacción de `contratar` (con el lock del requerimiento) se crea la `persona` con los datos del candidato y su `empleado` activo, con el rol elegido en el modal (`ContratarRequest`, "Colaborador" preseleccionado). Luego se asigna `fk_persona` a la postulación y se marca el candidato (`fk_persona_contratada`, `contratado_at`). Un externo contratado aparece una sola vez, en su pestaña de origen (no se duplica en Internos), y su perfil de candidato redirige al perfil de empleado.
+
+6. **Migración de datos** (`2026_11_01_120200_move_external_candidates_out_of_persona.php`): las personas sin empleado que tenían postulaciones pasaron a `candidato_externo`. Las no contratadas se eliminaron de `persona`; las contratadas se regularizaron como empleados con rol "Colaborador"
+
+7. **`acta_contratacion`**:
    - `id`: Clave primaria autoincremental.
    - `fk_requerimiento`: Foránea a `requerimiento(id)`.
    - `fk_user`: Foránea a `users(id)` (firmante).
@@ -45,7 +49,7 @@ Administrar el proceso de captación y evaluación de candidatos por requerimien
    - `ip_origen`: `varchar(45)`, nullable.
    - `timestamps`: fecha y hora de emisión.
 
-5. **`escaneo_linkedin`**:
+8. **`escaneo_linkedin`**:
    - `id`, `fk_requerimiento` (cascade), `fk_user` (nullable).
    - `estado`: `enum('en_cola', 'en_proceso', 'completado', 'fallido', 'cancelado')`.
    - `registrados`: cantidad de perfiles registrados; `mensaje`: resultado mostrado al usuario.
@@ -179,6 +183,7 @@ Administrar el proceso de captación y evaluación de candidatos por requerimien
 | --- | --- | --- | --- |
 | GET | `/postulaciones` | `postulaciones.index` | Directorio de requerimientos con filtros Todos, Firmados y Completos. |
 | GET | `/postulaciones/{requerimiento}` | `postulaciones.show` | Pipeline del requerimiento con pestañas Internos, CV y LinkedIn. |
+| GET | `/postulaciones/candidatos-externos/{candidato}` | `postulaciones.candidato.show` | Perfil del candidato externo (verde/rojo con contexto); si ya fue contratado, redirige al perfil de empleado. |
 | GET | `/postulaciones/{requerimiento}/evaluados` | `postulaciones.evaluados` | Parcial HTML del panel consolidado para refresco con Fetch/Alpine.js. |
 | POST | `/postulaciones/{requerimiento}/internos/{empleado}/avanzar` | `postulaciones.internos.avanzar` | Registra un colaborador activo como postulación interna evaluada. |
 | POST | `/postulaciones/{requerimiento}/cv` | `postulaciones.cv.store` | Almacena el CV y crea persona/postulación en una transacción. |
@@ -187,7 +192,7 @@ Administrar el proceso de captación y evaluación de candidatos por requerimien
 | GET | `/postulaciones/{requerimiento}/linkedin/escaneo` | `postulaciones.linkedin.estado` | Estado JSON del último escaneo; al finalizar incluye la tabla HTML de LinkedIn. |
 | POST | `/postulaciones/{requerimiento}/linkedin/escaneo/cancelar` | `postulaciones.linkedin.cancelar` | Detiene el escaneo en curso (JSON 200, o 409 si no hay ninguno). |
 | POST/PATCH | `/postulaciones/candidatos/{postulacion}/estado` | `postulaciones.cambiarEstado` | Alterna entre `inicial` y `evaluado`. |
-| POST | `/postulaciones/candidatos/{postulacion}/contratar` | `postulaciones.contratar` | Contrata respetando las vacantes y cierra el requerimiento. |
+| POST | `/postulaciones/candidatos/{postulacion}/contratar` | `postulaciones.contratar` | Contrata respetando las vacantes y cierra el requerimiento. Los externos exigen `fk_rol` y se convierten en empleados. |
 | POST | `/postulaciones/{requerimiento}/acta` | `postulaciones.acta` | Solo admin. Valida la contraseña; emite el acta única (PDF + SHA-256) o descarga la existente. |
 | GET | `/verificar-acta/{hash}` | `postulaciones.verificarActa` | Verificación pública del acta sin autenticación. |
 

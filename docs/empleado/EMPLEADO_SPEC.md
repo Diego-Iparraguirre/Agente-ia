@@ -34,6 +34,9 @@ La creación y actualización de empleados debe ejecutarse dentro de una transac
 
 ---
 
+### Altas desde el reclutamiento
+- Además del CRUD, un empleado nace al **contratar a un candidato externo** en Postulaciones: se crea su `persona` con los datos del candidato y un `empleado` activo con el rol elegido en el modal de contratación. Los candidatos no contratados nunca se guardan en `persona` (ver `docs/postulaciones/POSTULACIONES_SPEC.md`).
+
 ## 3. Matriz de Rutas y Controladores
 
 **Archivo de rutas dedicado:** `routes/empleados.php` (importado en `routes/web.php` bajo middleware `auth`).  

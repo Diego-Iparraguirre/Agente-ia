@@ -26,9 +26,12 @@
             $porcentaje = (int) $candidato['porcentaje'];
             $varianteMatch = $porcentaje >= 70 ? 'success' : ($porcentaje >= 40 ? 'info' : 'pending');
             $contexto = ['from' => 'postulaciones', 'requerimiento' => $requerimiento->id];
-            $urlPerfil = $origen === 'internos'
-                ? route('empleados.show', ['empleado' => $candidato['empleado'], ...$contexto])
-                : route('empleados.persona.show', ['persona' => $postulacion->fk_persona, ...$contexto]);
+            // Internal / hired applicants open the employee profile; external ones their candidate profile.
+            $urlPerfil = match (true) {
+                $origen === 'internos' => route('empleados.show', ['empleado' => $candidato['empleado'], ...$contexto]),
+                $postulacion->fk_persona !== null => route('empleados.persona.show', ['persona' => $postulacion->fk_persona, ...$contexto]),
+                default => route('postulaciones.candidato.show', ['candidato' => $postulacion->fk_candidato, ...$contexto]),
+            };
             $subtitulo = $origen === 'internos'
                 ? ($candidato['empleado']->rol?->nombre_rol ?? 'Personal interno')
                 : 'Postuló el '.($postulacion->fec_postulacion?->format('d/m/Y') ?? '—');

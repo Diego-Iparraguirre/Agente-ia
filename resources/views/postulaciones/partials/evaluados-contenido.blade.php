@@ -14,7 +14,7 @@
     <div class="divide-y divide-stone-100">
         @foreach ($evaluados as $postulacion)
             @php
-                $persona = $postulacion->persona;
+                $persona = $postulacion->postulante();
                 $origen = $postulacion->origen?->nombre_origen ?? 'Candidato';
                 $origenVariante = match ($origen) {
                     'Interno' => 'info',
@@ -65,6 +65,9 @@
                                 </form>
 
                                 @if ($puedeContratar)
+                                    @php
+                                        $nuevoEmpleado = $postulacion->esExterna() && $postulacion->fk_persona === null;
+                                    @endphp
                                     <x-confirm-modal
                                         title="Contratar candidato"
                                         :description="'¿Confirmas la contratación de '.($persona?->nombre_completo ?? 'este candidato').'? Se descontará una vacante del requerimiento.'"
@@ -73,6 +76,29 @@
                                         :action="route('postulaciones.contratar', $postulacion)"
                                         trigger-size="sm"
                                     >
+                                        @if ($nuevoEmpleado)
+                                            <x-slot name="body">
+                                                <div class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
+                                                    Es un candidato externo: al contratarlo se registrará como empleado activo.
+                                                </div>
+                                                <div>
+                                                    <label for="fk-rol-{{ $postulacion->id }}" class="mb-1 block text-xs font-semibold uppercase tracking-wider text-stone-700">
+                                                        Rol del nuevo empleado
+                                                    </label>
+                                                    <select
+                                                        id="fk-rol-{{ $postulacion->id }}"
+                                                        name="fk_rol"
+                                                        required
+                                                        class="block w-full rounded-lg border-stone-300 bg-white py-2 px-3 text-sm text-stone-900 shadow-sm focus:border-amber-900 focus:ring-amber-900"
+                                                    >
+                                                        @foreach ($rolesContratacion as $rol)
+                                                            <option value="{{ $rol->id }}" @selected($rol->id === $rolPorDefecto)>{{ $rol->nombre_rol }}</option>
+                                                        @endforeach
+                                                    </select>
+                                                </div>
+                                            </x-slot>
+                                        @endif
+
                                         Contratar
                                     </x-confirm-modal>
                                 @else
