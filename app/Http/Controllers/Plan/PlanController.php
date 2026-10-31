@@ -35,6 +35,8 @@ class PlanController extends Controller
             'planes' => Plan::query()->orderBy('precio')->get(),
             'planActual' => $this->planOrganizacion->planActual(),
             'suscripcion' => $this->planOrganizacion->suscripcionVigente()?->load('user'),
+            'suscripcionVencida' => $this->planOrganizacion->suscripcionVencida(),
+            'planMensual' => $this->planOrganizacion->planMensual(),
             'pagos' => $pagos,
         ]);
     }
@@ -52,6 +54,8 @@ class PlanController extends Controller
 
         return view('planes.pago', [
             'plan' => $plan,
+            'venceAt' => $this->planOrganizacion->calcularVencimiento($plan),
+            'esRenovacion' => $this->planOrganizacion->esRenovacion($plan),
             'codigoQr' => 'PAGO-SIMULADO|'.config('app.name').'|'.$plan->nombre_plan.'|'.$plan->precio,
         ]);
     }
@@ -65,11 +69,17 @@ class PlanController extends Controller
             return redirect()->route('planes.index')->with('warning', $aviso);
         }
 
+        $esRenovacion = $this->planOrganizacion->esRenovacion($plan);
         $pago = $this->planOrganizacion->activarPlan($plan, $request->user(), $request->datosPago());
+        $venceAt = $pago->suscripcion->vence_at;
+
+        $mensaje = $esRenovacion
+            ? 'Pago simulado confirmado ('.$pago->transaccion_id.'). El plan '.$plan->nombre_plan.' se renovó'
+            : 'Pago simulado confirmado ('.$pago->transaccion_id.'). El plan '.$plan->nombre_plan.' ya está activo para toda la organización';
 
         return redirect()
             ->route('planes.index')
-            ->with('success', 'Pago simulado confirmado ('.$pago->transaccion_id.'). El plan '.$plan->nombre_plan.' ya está activo para toda la organización.');
+            ->with('success', $mensaje.($venceAt ? ' hasta el '.$venceAt->format('d/m/Y').'.' : '.'));
     }
 
     /**
@@ -99,7 +109,8 @@ class PlanController extends Controller
             return 'El plan gratuito no requiere pago.';
         }
 
-        if ($this->planOrganizacion->planActual()->is($plan)) {
+        // A plan without expiration cannot be bought twice; recurring plans can be renewed.
+        if ($this->planOrganizacion->planActual()->is($plan) && ! $plan->esRecurrente()) {
             return 'La organización ya tiene el plan '.$plan->nombre_plan.' activo.';
         }
 

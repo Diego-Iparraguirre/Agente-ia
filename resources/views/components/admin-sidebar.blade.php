@@ -131,7 +131,9 @@
     <div class="shrink-0 border-t border-stone-200 p-4">
         @auth
             @php
-                $planOrganizacion = app(\App\Services\Plan\PlanOrganizacion::class)->planActual();
+                $servicioPlan = app(\App\Services\Plan\PlanOrganizacion::class);
+                $planOrganizacion = $servicioPlan->planActual();
+                $suscripcionOrganizacion = $planOrganizacion->esRecurrente() ? $servicioPlan->suscripcionVigente() : null;
             @endphp
 
             <a
@@ -139,7 +141,14 @@
                 class="mb-3 flex items-center justify-between gap-2 rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs transition-colors hover:bg-[#EFE9E1]"
                 title="Plan de la organización"
             >
-                <span class="text-stone-500">Plan</span>
+                <span class="flex flex-col">
+                    <span class="text-stone-500">Plan</span>
+                    @if ($suscripcionOrganizacion?->estaPorVencer())
+                        <span class="font-medium text-amber-900">
+                            Vence en {{ $suscripcionOrganizacion->diasRestantes() }} {{ $suscripcionOrganizacion->diasRestantes() === 1 ? 'día' : 'días' }}
+                        </span>
+                    @endif
+                </span>
                 <x-badge :variant="$planOrganizacion->permiteAgentes() ? 'success' : 'danger'">{{ $planOrganizacion->nombre_plan }}</x-badge>
             </a>
 

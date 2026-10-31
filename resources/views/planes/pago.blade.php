@@ -16,7 +16,7 @@
     ];
 @endphp
 
-<x-admin-layout :title="'Pago · '.$plan->nombre_plan">
+<x-admin-layout :title="($esRenovacion ? 'Renovar · ' : 'Pago · ').$plan->nombre_plan">
     <x-slot name="header">
         <div class="flex items-center gap-2 text-sm">
             <a href="{{ route('planes.index') }}" class="text-stone-500 transition hover:text-stone-900">Planes y pagos</a>
@@ -42,7 +42,13 @@
 
         <div class="grid grid-cols-1 gap-6 lg:grid-cols-12">
             <aside class="lg:col-span-5">
-                <x-card title="Resumen del pedido" description="Suscripción para toda la organización.">
+                <x-card title="Resumen del pedido" :description="$esRenovacion ? 'Renovación de la suscripción de la organización.' : 'Suscripción para toda la organización.'">
+                    @if ($esRenovacion)
+                        <p class="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
+                            Los días se suman al vencimiento actual: no pierdes el tiempo que ya pagaste.
+                        </p>
+                    @endif
+
                     <dl class="space-y-3 text-sm">
                         <div class="flex items-center justify-between gap-3">
                             <dt class="text-stone-500">Plan</dt>
@@ -53,7 +59,13 @@
                         </div>
                         <div class="flex items-center justify-between gap-3">
                             <dt class="text-stone-500">Modalidad</dt>
-                            <dd class="font-medium text-stone-900">Pago único, sin vencimiento</dd>
+                            <dd class="font-medium text-stone-900">
+                                {{ $plan->modalidad() }}@if ($plan->esRecurrente()) · {{ $plan->duracion_dias }} días @endif
+                            </dd>
+                        </div>
+                        <div class="flex items-center justify-between gap-3">
+                            <dt class="text-stone-500">{{ $esRenovacion ? 'Nuevo vencimiento' : 'Activo hasta' }}</dt>
+                            <dd class="font-medium text-stone-900" data-vence-at>{{ $venceAt?->format('d/m/Y') ?? 'Sin vencimiento' }}</dd>
                         </div>
                         <div class="flex items-center justify-between gap-3">
                             <dt class="text-stone-500">Alcance</dt>
@@ -73,7 +85,7 @@
                     </ul>
 
                     <div class="mt-5 flex items-baseline justify-between border-t-2 border-stone-900 pt-4">
-                        <span class="text-sm font-semibold uppercase tracking-wider text-stone-700">Total</span>
+                        <span class="text-sm font-semibold uppercase tracking-wider text-stone-700">Total {{ $plan->periodoEtiqueta() }}</span>
                         <span class="text-2xl font-semibold tracking-tight text-stone-900">{{ $plan->precioFormateado() }}</span>
                     </div>
                 </x-card>
@@ -241,7 +253,9 @@
                     </div>
 
                     <div class="flex flex-col-reverse gap-3 border-t border-stone-200 bg-[#FAF7F2] px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
-                        <p class="text-xs text-stone-500">Al confirmar, Premium se activa para toda la organización.</p>
+                        <p class="text-xs text-stone-500">
+                            Al confirmar, {{ $plan->nombre_plan }} {{ $esRenovacion ? 'se renueva' : 'se activa' }} para toda la organización{{ $venceAt ? ' hasta el '.$venceAt->format('d/m/Y') : '' }}.
+                        </p>
 
                         <div class="flex justify-end gap-3">
                             <x-button variant="secondary" :href="route('planes.index')">Cancelar</x-button>

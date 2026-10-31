@@ -13,12 +13,15 @@ use App\Services\Plan\PlanOrganizacion;
  */
 trait ConPlanPremium
 {
-    protected function activarPlanPremium(?User $admin = null): Suscripcion
+    protected function activarPlanPremium(?User $admin = null, string $plan = Plan::PREMIUM_MENSUAL): Suscripcion
     {
+        $planPremium = Plan::query()->porNombre($plan)->firstOrFail();
+
         $suscripcion = Suscripcion::create([
             'fk_user' => ($admin ?? User::factory()->admin()->create())->getKey(),
-            'fk_plan' => Plan::query()->porNombre(Plan::PREMIUM)->firstOrFail()->getKey(),
+            'fk_plan' => $planPremium->getKey(),
             'estado' => true,
+            'vence_at' => now()->addDays($planPremium->duracion_dias),
         ]);
 
         $this->olvidarPlanResuelto();

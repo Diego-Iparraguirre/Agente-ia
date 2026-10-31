@@ -49,14 +49,42 @@
                         Activo desde {{ $suscripcion->created_at?->format('d/m/Y') }}
                         @if ($suscripcion->user) · por {{ $suscripcion->user->name }} @endif
                     </p>
+                    @if ($suscripcion->vence_at)
+                        <p @class(['mt-0.5 text-xs font-medium', 'text-amber-900' => $suscripcion->estaPorVencer(), 'text-stone-700' => ! $suscripcion->estaPorVencer()])>
+                            Vence el {{ $suscripcion->vence_at->format('d/m/Y') }} · {{ $suscripcion->diasRestantes() }} {{ $suscripcion->diasRestantes() === 1 ? 'día' : 'días' }}
+                        </p>
+                    @endif
                 @endif
             </div>
         </header>
 
-        <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
+        @if ($suscripcion?->estaPorVencer())
+            <div class="flex flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 sm:flex-row sm:items-center sm:justify-between" role="status" data-aviso-vencimiento>
+                <p>
+                    <span class="font-semibold">Tu plan {{ $planActual->nombre_plan }} vence en {{ $suscripcion->diasRestantes() }} {{ $suscripcion->diasRestantes() === 1 ? 'día' : 'días' }}.</span>
+                    Al vencer, la organización volverá al plan gratuito y los agentes de IA se deshabilitarán para todos.
+                </p>
+                @if ($puedeGestionarPlan)
+                    <x-button variant="primary" size="sm" :href="route('planes.pago', $planActual)" class="shrink-0">Renovar ahora</x-button>
+                @endif
+            </div>
+        @elseif ($suscripcionVencida)
+            <div class="flex flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 sm:flex-row sm:items-center sm:justify-between" role="status" data-aviso-vencido>
+                <p>
+                    <span class="font-semibold">Tu plan {{ $suscripcionVencida->plan?->nombre_plan }} venció el {{ $suscripcionVencida->vence_at->format('d/m/Y') }}.</span>
+                    La organización está en el plan gratuito y los agentes de IA están deshabilitados.
+                </p>
+                @if ($puedeGestionarPlan && $suscripcionVencida->plan)
+                    <x-button variant="primary" size="sm" :href="route('planes.pago', $suscripcionVencida->plan)" class="shrink-0">Renovar plan</x-button>
+                @endif
+            </div>
+        @endif
+
+        <div class="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
             @foreach ($planes as $plan)
                 @php
                     $esActual = $planActual->is($plan) || ($planActual->esGratuito() && $plan->esGratuito());
+                    $ahorro = $planMensual ? $plan->ahorroFrente($planMensual) : null;
                 @endphp
 
                 <section
@@ -79,16 +107,26 @@
                             <div class="flex shrink-0 flex-col items-end gap-1.5">
                                 @if ($esActual)
                                     <x-badge variant="success">Plan actual</x-badge>
-                                @elseif ($plan->permiteAgentes())
-                                    <x-badge variant="pending">Recomendado</x-badge>
+                                @endif
+                                @if ($ahorro)
+                                    <x-badge variant="pending">Ahorra {{ $ahorro }}%</x-badge>
                                 @endif
                             </div>
                         </div>
 
                         <p class="mt-5 flex items-baseline gap-1.5">
                             <span class="text-3xl font-semibold tracking-tight text-stone-900">{{ $plan->precioFormateado() }}</span>
-                            <span class="text-sm text-stone-500">{{ $plan->esGratuito() ? 'sin costo' : 'pago único' }}</span>
+                            <span class="text-sm text-stone-500">{{ $plan->periodoEtiqueta() }}</span>
                         </p>
+                        @if ($ahorro && $plan->duracion_dias >= 365)
+                            <p class="mt-1 text-xs text-stone-500">
+                                Equivale a S/ {{ number_format((float) $plan->precio / 12, 2) }} al mes · 365 días de acceso
+                            </p>
+                        @elseif ($plan->esRecurrente())
+                            <p class="mt-1 text-xs text-stone-500">{{ $plan->duracion_dias }} días de acceso desde el pago</p>
+                        @else
+                            <p class="mt-1 text-xs text-stone-500">Sin vencimiento</p>
+                        @endif
                     </div>
 
                     <ul class="flex-1 space-y-2.5 border-t border-stone-100 px-6 py-5 text-sm">
@@ -120,29 +158,34 @@
                     <div class="border-t border-stone-100 bg-[#FAF7F2] px-6 py-4">
                         @if ($esActual)
                             @if (! $plan->esGratuito() && $puedeGestionarPlan)
-                                <x-confirm-modal
-                                    title="Volver al plan gratuito"
-                                    description="La organización pasará al plan gratuito y los agentes de IA (asistente de perfil, extracción de CV y escaneo de LinkedIn) quedarán deshabilitados para todos los usuarios. El historial de pagos se conserva."
-                                    confirm-label="Volver al plan gratuito"
-                                    variant="danger"
-                                    trigger-variant="secondary"
-                                    :action="route('planes.gratuito')"
-                                    trigger-size="sm"
-                                >
-                                    Volver al plan gratuito
-                                </x-confirm-modal>
+                                <div class="flex flex-wrap items-center gap-2">
+                                    @if ($plan->esRecurrente())
+                                        <x-button variant="primary" size="sm" :href="route('planes.pago', $plan)">Renovar</x-button>
+                                    @endif
+                                    <x-confirm-modal
+                                        title="Volver al plan gratuito"
+                                        description="La organización pasará al plan gratuito y los agentes de IA (asistente de perfil, extracción de CV y escaneo de LinkedIn) quedarán deshabilitados para todos los usuarios. El historial de pagos se conserva."
+                                        confirm-label="Volver al plan gratuito"
+                                        variant="danger"
+                                        trigger-variant="secondary"
+                                        :action="route('planes.gratuito')"
+                                        trigger-size="sm"
+                                    >
+                                        Volver al plan gratuito
+                                    </x-confirm-modal>
+                                </div>
                             @else
                                 <p class="text-xs font-medium text-stone-600">Este es el plan activo de la organización.</p>
                             @endif
                         @elseif ($plan->esGratuito())
                             <p class="text-xs text-stone-500">Disponible al volver desde un plan de pago.</p>
                         @elseif ($puedeGestionarPlan)
-                            <x-button variant="primary" :href="route('planes.pago', $plan)" class="w-full">
-                                Mejorar a {{ $plan->nombre_plan }}
+                            <x-button :variant="$planActual->esPremium() ? 'secondary' : 'primary'" :href="route('planes.pago', $plan)" class="w-full">
+                                {{ $planActual->esPremium() ? 'Cambiar a' : 'Mejorar a' }} {{ $plan->nombre_plan }}
                             </x-button>
                         @else
                             <p class="text-xs font-medium text-stone-600">
-                                Solicita la mejora al plan {{ $plan->nombre_plan }} al administrador de la organización.
+                                Solicita el plan {{ $plan->nombre_plan }} al administrador de la organización.
                             </p>
                         @endif
                     </div>
@@ -162,7 +205,7 @@
                         <p class="py-4 text-center text-sm text-stone-500">Aún no se registraron pagos.</p>
                     </x-card>
                 @else
-                    <x-table :headers="['Fecha', 'Plan', 'Método', 'Referencia', 'Transacción', 'Monto', 'Estado']">
+                    <x-table :headers="['Fecha', 'Plan', 'Periodo', 'Método', 'Referencia', 'Transacción', 'Monto', 'Estado']">
                         @foreach ($pagos as $pago)
                             <tr>
                                 <td class="whitespace-nowrap px-6 py-4 text-stone-900">
@@ -172,6 +215,13 @@
                                     @endif
                                 </td>
                                 <td class="px-6 py-4 text-stone-900">{{ $pago->suscripcion?->plan?->nombre_plan ?? '—' }}</td>
+                                <td class="whitespace-nowrap px-6 py-4 text-xs text-stone-500">
+                                    @if ($pago->suscripcion?->vence_at)
+                                        Hasta {{ $pago->suscripcion->vence_at->format('d/m/Y') }}
+                                    @else
+                                        Sin vencimiento
+                                    @endif
+                                </td>
                                 <td class="px-6 py-4 text-stone-900">{{ $pago->metodoEtiqueta() }}</td>
                                 <td class="px-6 py-4 text-stone-500">{{ $pago->referencia ?? '—' }}</td>
                                 <td class="px-6 py-4 font-mono text-xs text-stone-700">{{ $pago->transaccion_id }}</td>

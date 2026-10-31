@@ -3,10 +3,17 @@
 ## 1. Propósito y Alcance
 Administrar el plan de la organización y simular su pago. El plan determina si los **agentes de IA** están disponibles:
 
-| Plan | Precio | Agentes de IA |
-| --- | --- | --- |
-| Gratuito | S/ 0.00 | No |
-| Premium | S/ 49.90 (pago único, sin vencimiento) | Sí |
+| Plan | Precio | Duración | Agentes de IA |
+| --- | --- | --- | --- |
+| Gratuito | S/ 0.00 | Sin vencimiento | No |
+| Premium Mensual | S/ 49.90 por mes | 30 días | Sí |
+| Premium Anual | S/ 538.90 por año (10 % menos que 12 pagos mensuales) | 365 días | Sí |
+
+- **Vencimiento automático:** `Suscripcion::vigente()` ignora las suscripciones con `vence_at` pasado. Al vencer, la organización vuelve sola a Gratuito y los agentes se bloquean para todos los usuarios, sin tareas programadas.
+- **Renovación y cambio de plan:** pagar mientras hay un periodo vigente (renovar el mismo plan o pasar de Mensual a Anual) suma el nuevo periodo **después** del vencimiento actual, así que no se pierden días pagados (`PlanOrganizacion::calcularVencimiento()`).
+- **Avisos:**
+  - **5 días o menos antes de vencer** (`Suscripcion::DIAS_AVISO_VENCIMIENTO`): `/planes` muestra "Tu plan … vence en N días" con el botón "Renovar ahora", y el sidebar muestra "Vence en N días".
+  - **Plan vencido:** `/planes` muestra "Tu plan … venció el …" con el botón "Renovar plan".
 
 - **Suscripción global:** existe una única suscripción vigente para toda la organización. Si es Premium, todos los usuarios (admin y reclutadores) acceden a los agentes. Sin suscripción, la organización está en Gratuito.
 - **Pago simulado (prototipo académico):** no hay pasarela real (ni Stripe, ni Culqi, ni validaciones bancarias). Al confirmar, el sistema activa el plan directamente en la base de datos.
@@ -25,8 +32,8 @@ Administrar el plan de la organización y simular su pago. El plan determina si 
 - Las rutas de consulta y cancelación del escaneo no se bloquean.
 
 ## 3. Esquema de Base de Datos
-- **`plan`:** `id`, `nombre_plan` varchar(50), `precio` decimal(10,2), `permite_agentes` boolean. Gratuito y Premium se siembran en la migración `2026_11_01_100000_seed_planes.php` y en `PlanSeeder`.
-- **`suscripcion`:** `id`, `fk_user` (admin que la contrató), `fk_plan`, `estado` boolean (vigente), `timestamps`. La vigente es la última con `estado = true` (`Suscripcion::vigente()`); al cambiar de plan, las anteriores pasan a `estado = false` (historial).
+- **`plan`:** `id`, `nombre_plan` varchar(50), `precio` decimal(10,2), `permite_agentes` boolean, `duracion_dias` smallint nullable (`null` = sin vencimiento). Se siembran en las migraciones `2026_11_01_100000_seed_planes.php` y `2026_11_01_110000_add_periodicidad_to_planes.php` (que renombra Premium a Premium Mensual y crea Premium Anual) y en `PlanSeeder`.
+- **`suscripcion`:** `id`, `fk_user` (admin que la contrató), `fk_plan`, `estado` boolean, `vence_at` timestamp nullable, `timestamps`. La vigente es la última con `estado = true` y `vence_at` nulo o futuro (`Suscripcion::vigente()`); al cambiar de plan, las anteriores pasan a `estado = false` (historial).
 - **`pago`:** `id`, `fk_suscripcion`, `monto`, `metodo` (`yape`, `plin`, `tarjeta`), `telefono_yape` (celular en Yape/Plin), `transaccion_id` único (`SIM-XXXXXXXXXXXX`), `referencia` varchar(40) nullable (migración `2026_11_01_100100`), `estado` boolean (aprobado), `timestamps`.
   - **Nunca** se guarda el número de tarjeta, el titular ni el CVV: solo `referencia` enmascarada (`Visa •••• 4242`, `Yape •••• 678 · Op. 123456`).
 
@@ -44,13 +51,15 @@ Administrar el plan de la organización y simular su pago. El plan determina si 
 ## 5. Vistas (`resources/views/planes/`)
 - **`index.blade.php`:**
   - Encabezado con el plan actual.
-  - Tarjetas de Gratuito y Premium: precio, funciones con ✓ o candado, badge "Plan actual" / "Recomendado".
-  - Acción "Mejorar a Premium" (admin) o aviso para el reclutador.
+  - Tarjetas de Gratuito, Premium Mensual y Premium Anual: precio, periodo ("por mes" / "por año"), badge "Plan actual", badge "Ahorra 10%" en el anual y funciones con ✓ o candado.
+  - Acciones "Mejorar a …" / "Cambiar a …" / "Renovar" (admin) o aviso para el reclutador.
+  - Vencimiento del plan actual ("Vence el … · N días") y avisos de "por vencer" o "vencido".
+  - Historial de pagos con la columna "Periodo".
   - "Volver al plan gratuito" con `x-confirm-modal` danger.
   - Historial de pagos (`x-table`, solo admin).
 - **`pago.blade.php`:**
   - Banner "Pago simulado".
-  - Resumen del pedido (`x-card`).
+  - Resumen del pedido (`x-card`) con la modalidad (Mensual/Anual), "Activo hasta" o "Nuevo vencimiento" y, en las renovaciones, el aviso de que los días se suman.
   - Pestañas Alpine **Yape · Plin · Tarjeta de prueba**:
     - **Yape / Plin:** QR ficticio en SVG base64 con `SimpleSoftwareIO\QrCode`, celular y código de operación, con el botón "Generar código de prueba".
     - **Tarjeta:** formulario con el botón "Usar tarjeta de prueba" (`4242 4242 4242 4242`).
@@ -65,7 +74,7 @@ Administrar el plan de la organización y simular su pago. El plan determina si 
 | --- | --- | --- | --- |
 | GET | `/planes` | `planes.index` | Planes, plan actual e historial de pagos. |
 | POST | `/planes/gratuito` | `planes.gratuito` | Vuelve la organización al plan gratuito (admin). |
-| GET | `/planes/{plan}/pago` | `planes.pago` | Checkout simulado (admin; no aplica a Gratuito ni al plan actual). |
+| GET | `/planes/{plan}/pago` | `planes.pago` | Checkout simulado (admin). No aplica a Gratuito; el plan actual recurrente se puede renovar. |
 | POST | `/planes/{plan}/pago` | `planes.pago.confirmar` | Valida y confirma el pago simulado; activa el plan. |
 
 ## 7. Validación del pago (`ConfirmarPagoRequest`)
@@ -86,6 +95,12 @@ Administrar el plan de la organización y simular su pago. El plan determina si 
   - Volver a Gratuito.
   - Proxy del asistente.
   - Job de LinkedIn tras bajar de plan.
+  - Vencimiento del Mensual a los 30 días y del Anual a los 365 (`$this->travel()`).
+  - La renovación acumula días.
+  - Pasar de Mensual a Anual conserva los días.
+  - Aviso 5 días antes del vencimiento.
+  - Un usuario creado después de la compra también tiene los agentes.
+  - Job de LinkedIn tras el vencimiento.
   - Badge del sidebar.
 - `tests/Unit/Plan/PlanTest.php`: helpers de `Plan` y `Pago`.
 - `tests/Concerns/ConPlanPremium.php`: trait `activarPlanPremium()` para los tests que ejercitan agentes (por ejemplo, `PostulacionTest`).
