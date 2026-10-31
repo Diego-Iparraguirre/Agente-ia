@@ -130,6 +130,28 @@
     <!-- Usuario -->
     <div class="shrink-0 border-t border-stone-200 p-4">
         @auth
+            @php
+                $servicioPlan = app(\App\Services\Plan\PlanOrganizacion::class);
+                $planOrganizacion = $servicioPlan->planActual();
+                $suscripcionOrganizacion = $planOrganizacion->esRecurrente() ? $servicioPlan->suscripcionVigente() : null;
+            @endphp
+
+            <a
+                href="{{ route('planes.index') }}"
+                class="mb-3 flex items-center justify-between gap-2 rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs transition-colors hover:bg-[#EFE9E1]"
+                title="Plan de la organización"
+            >
+                <span class="flex flex-col">
+                    <span class="text-stone-500">Plan</span>
+                    @if ($suscripcionOrganizacion?->estaPorVencer())
+                        <span class="font-medium text-amber-900">
+                            Vence en {{ $suscripcionOrganizacion->diasRestantes() }} {{ $suscripcionOrganizacion->diasRestantes() === 1 ? 'día' : 'días' }}
+                        </span>
+                    @endif
+                </span>
+                <x-badge :variant="$planOrganizacion->permiteAgentes() ? 'success' : 'danger'">{{ $planOrganizacion->nombre_plan }}</x-badge>
+            </a>
+
             <div class="flex items-center gap-3">
                 <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-100 text-xs font-semibold text-amber-900">
                     {{ strtoupper($initials) }}

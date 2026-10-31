@@ -28,5 +28,6 @@ class DatabaseSeeder extends Seeder
         ]);
 
         $this->call(OrigenCandidatoSeeder::class);
+        $this->call(PlanSeeder::class);
     }
 }

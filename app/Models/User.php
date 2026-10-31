@@ -3,6 +3,7 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Services\Plan\PlanOrganizacion;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -51,6 +52,23 @@ class User extends Authenticatable
      * Only administrators can sign.
      */
     public function puedeFirmar(): bool
+    {
+        return $this->esAdmin();
+    }
+
+    /**
+     * Determine whether the organization plan unlocks the AI agents for this user.
+     * The subscription is global, so every user shares the same answer.
+     */
+    public function tieneAgentes(): bool
+    {
+        return app(PlanOrganizacion::class)->permiteAgentes();
+    }
+
+    /**
+     * Determine whether the user can contract or change the organization plan.
+     */
+    public function puedeGestionarPlan(): bool
     {
         return $this->esAdmin();
     }

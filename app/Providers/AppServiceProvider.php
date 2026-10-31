@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Services\Plan\PlanOrganizacion;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -11,7 +12,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // One instance per request / queued job, so the plan is resolved once and never stale.
+        $this->app->scoped(PlanOrganizacion::class);
     }
 
     /**

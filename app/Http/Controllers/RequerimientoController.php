@@ -11,9 +11,12 @@ use App\Models\FirmaRequerimiento;
 use App\Models\Modalidad;
 use App\Models\Requerimiento;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -65,6 +68,43 @@ class RequerimientoController extends Controller
         return redirect()
             ->route('requerimientos.show', $requerimiento)
             ->with('success', 'Requerimiento creado correctamente en estado pendiente.');
+    }
+
+    /**
+     * Proxy the profile assistant chat to n8n (Chat Trigger).
+     * The webhook URL stays on the server and the route is limited to plans with agents.
+     */
+    public function asistente(Request $request): Response|JsonResponse
+    {
+        $datos = $request->validate([
+            'action' => ['nullable', 'string', 'max:30'],
+            'sessionId' => ['required', 'string', 'max:100'],
+            'chatInput' => ['required', 'string', 'max:2000'],
+        ]);
+
+        $url = config('services.n8n.requerimientos_webhook_url');
+
+        if (! $url) {
+            return response()->json(['message' => 'El asistente de perfiles no está configurado.'], 503);
+        }
+
+        try {
+            $respuesta = Http::timeout(60)
+                ->acceptJson()
+                ->post($url, [
+                    'action' => $datos['action'] ?? 'sendMessage',
+                    'sessionId' => $datos['sessionId'],
+                    'chatInput' => $datos['chatInput'],
+                ]);
+        } catch (Throwable $excepcion) {
+            report($excepcion);
+
+            return response()->json(['message' => 'No se pudo contactar al asistente. Verifica que n8n esté en ejecución.'], 502);
+        }
+
+        // The n8n body is returned as is: the view already parses its different shapes.
+        return response($respuesta->body(), $respuesta->status())
+            ->header('Content-Type', $respuesta->header('Content-Type') ?: 'application/json');
     }
 
     /**
@@ -330,7 +370,9 @@ class RequerimientoController extends Controller
             'departamentos' => Departamento::query()->orderBy('nombre_departamento')->get(),
             'modalidades' => Modalidad::query()->orderBy('nombre_modalidad')->get(),
             'empleados' => $empleados,
-            'n8nWebhookUrl' => config('services.n8n.requerimientos_webhook_url'),
+            // The browser talks to the Laravel proxy, never to n8n directly.
+            'n8nWebhookUrl' => config('services.n8n.requerimientos_webhook_url') ? route('requerimientos.asistente') : null,
+            'agentesDisponibles' => request()->user()?->tieneAgentes() === true,
         ];
     }
 

@@ -43,7 +43,8 @@ Gestionar el ciclo de vida de los requerimientos de personal: creación asistida
   - `fk_departamento` (select con opciones de tabla `departamento`)
   - `fk_reclutador` (select que solo lista empleados activos con rol Reclutador, `fk_rol = Rol::RECLUTADOR` (2), mediante el scope `Empleado::reclutadores()`; el backend valida la misma condición con `Rule::exists` y rechaza cualquier otro empleado)
 - **Detalle Técnico (Asistido por Agente n8n):**
-  - Componente de chat interactivo en Alpine.js que consume el webhook de n8n.
+  - Componente de chat interactivo en Alpine.js que consume el webhook de n8n a través del proxy `POST /requerimientos/asistente` (`RequerimientoController::asistente`); la URL de n8n no se expone al navegador.
+  - Función Premium: en el plan gratuito la ruta responde 403 (middleware `agentes`) y el panel muestra `planes.partials.bloqueo-premium`. Ver `docs/planes/PLANES_SPEC.md`.
   - Mientras `completado: false`: muestra la conversación para que el reclutador responda.
   - Al recibir `completado: true`, el agente debe devolver una respuesta estructurada con el siguiente esquema:
     ```json

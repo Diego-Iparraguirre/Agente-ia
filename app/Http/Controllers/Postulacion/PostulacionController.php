@@ -98,6 +98,7 @@ class PostulacionController extends Controller
             'cvs' => $cvs,
             'linkedin' => $linkedin,
             'escaneoLinkedin' => $this->ultimoEscaneoLinkedin($requerimiento),
+            'agentesDisponibles' => request()->user()?->tieneAgentes() === true,
             'tecnicas' => $requerimiento->habilidadesTecnicas(),
             'blandas' => $requerimiento->habilidadesBlandas(),
             ...$panel,

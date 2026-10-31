@@ -382,7 +382,9 @@
                             <p class="text-xs text-stone-600">
                                 Sube un CV en PDF. El asistente extrae los datos del candidato.
                             </p>
-                            @if ($pipelineAbierto)
+                            @if (! $agentesDisponibles)
+                                @include('planes.partials.bloqueo-premium', ['funcion' => 'Subir CV', 'compacto' => true])
+                            @elseif ($pipelineAbierto)
                                 <x-button variant="primary" size="sm" x-on:click="modalCv = true">
                                     Subir CV
                                 </x-button>
@@ -401,7 +403,9 @@
                             <p class="text-xs text-stone-600">
                                 Busca hasta 5 perfiles compatibles con las habilidades técnicas del requerimiento.
                             </p>
-                            @if ($pipelineAbierto)
+                            @if (! $agentesDisponibles)
+                                @include('planes.partials.bloqueo-premium', ['funcion' => 'Escanear candidatos', 'compacto' => true])
+                            @elseif ($pipelineAbierto)
                                 <x-button variant="success" size="sm" disabled x-show="escaneando" :style="$escaneoActivo ? null : 'display: none'">
                                     <svg class="h-3.5 w-3.5 animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true">
                                         <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
