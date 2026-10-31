@@ -13,6 +13,7 @@ use App\Models\OrigenCandidato;
 use App\Models\Persona;
 use App\Models\Postulacion;
 use App\Models\Requerimiento;
+use App\Services\Postulacion\CoincidenciaHabilidades;
 use App\Services\Postulacion\NormalizadorCandidatos;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Collection;
@@ -40,17 +41,21 @@ class PostulacionController extends Controller
      */
     private const DISCO_LEGADO = 'public';
 
-    public function __construct(private readonly NormalizadorCandidatos $normalizador) {}
+    public function __construct(
+        private readonly NormalizadorCandidatos $normalizador,
+        private readonly CoincidenciaHabilidades $coincidencia,
+    ) {}
 
     /**
      * Display the requirements directory for the recruitment pipeline.
      */
     public function index(Request $request): View
     {
-        $estado = (string) $request->query('estado', 'todos');
+        // The directory opens on signed requirements: the ones whose pipeline is open.
+        $estado = (string) $request->query('estado', 'firmado');
 
         if (! in_array($estado, ['todos', 'firmado', 'completo'], true)) {
-            $estado = 'todos';
+            $estado = 'firmado';
         }
 
         $requerimientos = Requerimiento::query()
@@ -86,8 +91,8 @@ class PostulacionController extends Controller
         $internos = $this->candidatosInternos($requerimiento);
         $postulaciones = $requerimiento->postulaciones;
 
-        $cvs = $this->postulacionesPorOrigen($postulaciones, OrigenCandidato::CV);
-        $linkedin = $this->postulacionesPorOrigen($postulaciones, OrigenCandidato::LINKEDIN);
+        $cvs = $this->candidatosPostulados($this->postulacionesPorOrigen($postulaciones, OrigenCandidato::CV), $requerimiento);
+        $linkedin = $this->candidatosPostulados($this->postulacionesPorOrigen($postulaciones, OrigenCandidato::LINKEDIN), $requerimiento);
 
         $panel = $this->datosPanel($requerimiento);
 
@@ -316,12 +321,16 @@ class PostulacionController extends Controller
 
         if ($escaneo && ! $escaneo->estaActivo()) {
             $requerimiento->load(['postulaciones.persona', 'postulaciones.origen']);
-            $linkedin = $this->postulacionesPorOrigen($requerimiento->postulaciones, OrigenCandidato::LINKEDIN);
+            $linkedin = $this->candidatosPostulados(
+                $this->postulacionesPorOrigen($requerimiento->postulaciones, OrigenCandidato::LINKEDIN),
+                $requerimiento
+            );
             $avisoPipeline = $requerimiento->avisoPipelineCerrado();
 
             $datos['total'] = $linkedin->count();
             $datos['tabla'] = view('postulaciones.partials.linkedin', [
                 'requerimiento' => $requerimiento,
+                'tecnicas' => $requerimiento->habilidadesTecnicas(),
                 'linkedin' => $linkedin,
                 'pipelineAbierto' => $avisoPipeline === null,
                 'avisoPipeline' => $avisoPipeline,
@@ -582,61 +591,70 @@ class PostulacionController extends Controller
     private function candidatosInternos(Requerimiento $requerimiento): array
     {
         $habilidadesRequeridas = $requerimiento->habilidadesTecnicas();
-        $totalRequeridas = count($habilidadesRequeridas);
-        $normalizadasRequeridas = array_map(
-            fn (string $habilidad): string => mb_strtolower(trim($habilidad)),
-            $habilidadesRequeridas
-        );
-
         $postulaciones = $requerimiento->postulaciones->keyBy('fk_persona');
 
         $candidatos = Empleado::query()
             ->with(['persona', 'rol'])
             ->where('activo', true)
             ->get()
-            ->map(function (Empleado $empleado) use ($totalRequeridas, $habilidadesRequeridas, $postulaciones): ?array {
+            ->map(function (Empleado $empleado) use ($habilidadesRequeridas, $postulaciones): ?array {
                 $persona = $empleado->persona;
 
                 if (! $persona) {
                     return null;
                 }
 
-                $tecnicas = $persona->habilidadesTecnicas();
-                $blandas = $persona->habilidadesBlandas();
-                $normalizadasPersona = array_map(
-                    fn (string $habilidad): string => mb_strtolower(trim($habilidad)),
-                    $tecnicas
-                );
-
-                $coincidencias = array_values(array_filter(
-                    $habilidadesRequeridas,
-                    fn (string $habilidad): bool => in_array(mb_strtolower(trim($habilidad)), $normalizadasPersona, true)
-                ));
-
-                $porcentaje = $totalRequeridas > 0
-                    ? (int) round((count($coincidencias) / $totalRequeridas) * 100)
-                    : 0;
-
                 return [
                     'empleado' => $empleado,
                     'persona' => $persona,
-                    'tecnicas' => $tecnicas,
-                    'blandas' => $blandas,
-                    'coincidencias' => $coincidencias,
-                    'porcentaje' => $porcentaje,
                     'postulacion' => $postulaciones->get($persona->getKey()),
+                    ...$this->coincidencia->calcular($habilidadesRequeridas, $persona->habilidadesTecnicas()),
                 ];
             })
             ->filter()
             ->values()
             ->all();
 
-        usort($candidatos, function (array $a, array $b): int {
-            $comparacion = $b['porcentaje'] <=> $a['porcentaje'];
+        return $this->ordenarCandidatos($candidatos);
+    }
 
-            return $comparacion !== 0
-                ? $comparacion
-                : strcasecmp($a['persona']->nombre_completo, $b['persona']->nombre_completo);
+    /**
+     * Build the CV / LinkedIn candidate rows with the same shape as the internal ones.
+     *
+     * @param  Collection<int, Postulacion>  $postulaciones
+     * @return \Illuminate\Support\Collection<int, array<string, mixed>>
+     */
+    private function candidatosPostulados(Collection $postulaciones, Requerimiento $requerimiento): \Illuminate\Support\Collection
+    {
+        $habilidadesRequeridas = $requerimiento->habilidadesTecnicas();
+
+        $candidatos = $postulaciones
+            ->map(fn (Postulacion $postulacion): array => [
+                'postulacion' => $postulacion,
+                'persona' => $postulacion->persona,
+                ...$this->coincidencia->calcular($habilidadesRequeridas, $postulacion->persona?->habilidadesTecnicas() ?? []),
+            ])
+            ->values()
+            ->all();
+
+        return collect($this->ordenarCandidatos($candidatos));
+    }
+
+    /**
+     * Common order for every pipeline table: hired candidates first, then the
+     * best skills match, then alphabetically.
+     *
+     * @param  array<int, array<string, mixed>>  $candidatos
+     * @return array<int, array<string, mixed>>
+     */
+    private function ordenarCandidatos(array $candidatos): array
+    {
+        usort($candidatos, function (array $a, array $b): int {
+            $contratadoA = $a['postulacion']?->estaContratada() === true;
+            $contratadoB = $b['postulacion']?->estaContratada() === true;
+
+            return [$contratadoB, $b['porcentaje']] <=> [$contratadoA, $a['porcentaje']]
+                ?: strcasecmp($a['persona']?->nombre_completo ?? '', $b['persona']?->nombre_completo ?? '');
         });
 
         return $candidatos;

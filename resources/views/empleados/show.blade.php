@@ -10,6 +10,11 @@
         ? $nombreCompleto
         : ($empleado ? 'Empleado sin datos personales' : 'Candidato sin datos personales');
     $tecnicas = $persona?->habilidadesTecnicas() ?? [];
+    $habilidadesRequeridas = $habilidadesRequeridas ?? null;
+    $coincidencia = app(\App\Services\Postulacion\CoincidenciaHabilidades::class);
+    $resumenCoincidencia = $habilidadesRequeridas !== null
+        ? $coincidencia->calcular($habilidadesRequeridas, $tecnicas)
+        : null;
     $blandas = $persona?->habilidadesBlandas() ?? [];
     $etiquetaExpediente = $empleado ? 'Expediente de personal' : 'Perfil del candidato';
 @endphp
@@ -125,12 +130,38 @@
                         <div>
                             <h3 class="text-xs font-semibold uppercase tracking-wider text-stone-500">Habilidades técnicas</h3>
 
+                            @if ($resumenCoincidencia !== null)
+                                <div class="mt-2 space-y-1" data-coincidencia-requerimiento>
+                                    <p class="text-xs text-stone-700">
+                                        <span class="font-semibold">{{ count($resumenCoincidencia['coincidencias']) }} de {{ count($habilidadesRequeridas) }}</span>
+                                        habilidades requeridas por «{{ $requerimientoContexto->titulo }}»
+                                    </p>
+                                    <p class="flex items-center gap-3 text-[11px] text-stone-500">
+                                        <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-emerald-600"></span>Coincide</span>
+                                        <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-red-500"></span>No requerida</span>
+                                    </p>
+                                </div>
+                            @endif
+
                             @if (count($tecnicas))
                                 <div class="mt-3 flex flex-wrap gap-2">
                                     @foreach ($tecnicas as $tecnica)
-                                        <span class="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700">
-                                            {{ $tecnica }}
-                                        </span>
+                                        @if ($resumenCoincidencia === null)
+                                            <span class="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700">
+                                                {{ $tecnica }}
+                                            </span>
+                                        @elseif ($coincidencia->coincide($tecnica, $habilidadesRequeridas))
+                                            <span class="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800" data-habilidad-coincide>
+                                                <svg class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" aria-hidden="true">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+                                                </svg>
+                                                {{ $tecnica }}
+                                            </span>
+                                        @else
+                                            <span class="inline-flex items-center rounded-full border border-red-200 bg-red-50 px-3 py-1 text-xs font-medium text-red-700" data-habilidad-no-coincide>
+                                                {{ $tecnica }}
+                                            </span>
+                                        @endif
                                     @endforeach
                                 </div>
                             @else

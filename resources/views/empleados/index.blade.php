@@ -23,7 +23,8 @@
             'activo' => 'Activos',
             'inactivo' => 'Inactivos',
         ];
-        $hayFiltros = $estado !== 'todos' || $rolSeleccionado !== null;
+        // The default view (active employees) is not considered a filter.
+        $hayFiltros = $estado !== 'activo' || $rolSeleccionado !== null;
     @endphp
 
     <div class="-m-8 min-h-[calc(100vh-4rem)] bg-white p-8">
@@ -100,11 +101,11 @@
                         </span>
 
                         <h2 class="mt-4 text-lg font-semibold text-stone-900">
-                            {{ $hayFiltros ? 'Sin resultados para los filtros' : 'Aún no hay empleados' }}
+                            {{ $hayFiltros ? 'Sin resultados para los filtros' : 'Aún no hay empleados activos' }}
                         </h2>
                         <p class="mt-1 max-w-md text-sm text-stone-500">
                             {{ $hayFiltros
-                                ? 'Prueba con otro estado o rol, o limpia los filtros para ver todo el personal.'
+                                ? 'Prueba con otro estado o rol, o limpia los filtros para volver al personal activo.'
                                 : 'Registra al primer colaborador para comenzar a administrar el personal interno.' }}
                         </p>
 

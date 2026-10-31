@@ -56,7 +56,7 @@ Administrar el proceso de captación y evaluación de candidatos por requerimien
 ## 3. Flujo Visual y Vistas (`resources/views/postulaciones/`)
 
 ### A. Vista Principal: Directorio de Requerimientos (`index.blade.php`)
-- **Filtros superiores (Pills):** "Todos", "Firmados", "Completos".
+- **Filtros superiores (Pills):** "Todos", "Firmados", "Completos". La vista inicial por defecto es **Firmados** (requerimientos con el pipeline abierto); "Todos" usa `?estado=todos`.
 - **Grid de Cards institucionales:**
   - Estilo: Fondo blanco (`bg-white`), borde sutil (`border border-stone-200`), esquinas redondeadas (`rounded-2xl`).
   - Datos mostrados:
@@ -77,7 +77,7 @@ Administrar el proceso de captación y evaluación de candidatos por requerimien
    - Algoritmo de cálculo de coincidencia:
      $$\text{Match} = \left( \frac{\text{Habilidades coincidentes}}{\text{Total habilidades técnicas requeridas}} \right) \times 100$$
    - Ordenamiento: Descendente estricto por porcentaje de coincidencia.
-   - Tabla: Nombre y apellidos (enlazado al perfil del empleado), Celular y Correo (correo debajo del celular en texto secundario), Badge de % de Coincidencia y detalle de habilidades coincidentes.
+   - Tabla: ver **Tabla común de candidatos** más abajo (subtítulo: rol del empleado).
    - Acciones: Botón "Ver perfil" (redirige al perfil del empleado con contexto `from=postulaciones` y `requerimiento`) y Botón "Avanzar" (crea la postulación en estado `evaluado` con `fk_origen = Interno`).
 
 2. **Pestaña 2 - Currículums Vitae (CV) (función Premium):**
@@ -85,7 +85,7 @@ Administrar el proceso de captación y evaluación de candidatos por requerimien
    - Botón superior "Subir CV" con modal interactivo Alpine.js que solo solicita el archivo PDF (`accept="application/pdf"`, máximo 10 MB) y muestra el estado de carga "Procesando..." mientras se envía.
    - La subida almacena el archivo en el disco privado `local` (`storage/app/private/curriculums`) y lo envía al webhook de n8n como archivo multipart en el campo `data`, junto con `requerimiento_id`, `titulo` y `habilidades_tecnicas`.
    - El backend procesa el resultado del LLM e inserta en `persona` y `postulacion` (`estado = 'inicial'`). No hay captura manual de datos de contacto en el modal.
-   - Tabla de postulantes CV: Candidato (nombre enlazado a `empleados.persona.show` con contexto de postulaciones), Contacto, Enlace al documento `doc_solicitud`, Acciones: Botón "Ver perfil" y botón alternable "Avanzar" / "Degradar".
+   - Tabla: ver **Tabla común de candidatos** (subtítulo: "Postuló el …"; acción extra "Ver CV").
    - El documento se descarga mediante la ruta autenticada `GET /postulaciones/candidatos/{postulacion}/descargar-cv`; el archivo no es accesible desde `/storage`. Los CV heredados del disco `public` siguen descargables como respaldo.
 
 3. **Pestaña 3 - LinkedIn (escaneo en segundo plano, función Premium):**
@@ -101,7 +101,25 @@ Administrar el proceso de captación y evaluación de candidatos por requerimien
    - Botón superior "Escanear candidatos en LinkedIn". Dispara petición a n8n pasando habilidades técnicas del requerimiento.
    - n8n consulta la API externa, sintetiza hasta 5 perfiles en un solo llamado a LLM y retorna los datos a Laravel.
    - El backend registra en `persona` y `postulacion` (`fk_origen = LinkedIn`, `enlace_perfil`).
-   - Tabla con datos disponibles: Candidato (enlazado a `empleados.persona.show` con contexto de postulaciones), Contacto, enlace "Abrir en LinkedIn" y Acciones con botón "Ver perfil" y botón alternable "Avanzar" / "Degradar".
+   - Tabla: ver **Tabla común de candidatos** (subtítulo: "Postuló el …"; acción extra "Abrir LinkedIn"). La coincidencia usa solo las habilidades técnicas, porque LinkedIn a menudo no trae habilidades blandas.
+
+#### Tabla común de candidatos (`partials/tabla-candidatos.blade.php`)
+- Las pestañas Internos, CV y LinkedIn usan la misma tabla (`<x-table flush>`, sin borde redondeado propio).
+- **Columnas:**
+  - **Candidato:** avatar y nombre enlazado al perfil con `from=postulaciones&requerimiento`.
+  - **Contacto:** celular y correo.
+  - **Coincidencia:** badge con el % y "N de M habilidades". No se lista en qué tecnologías coincide.
+  - **Acciones:**
+    - "Ver perfil", y en CV / LinkedIn "Ver CV" / "Abrir LinkedIn".
+    - **Inicial:** "Avanzar". **Evaluado:** "Degradar".
+    - **Contratado:** sin botón de estado.
+- No se muestran badges de estado junto a los botones.
+- **Orden:**
+  1. Contratados primero.
+  2. Luego % de coincidencia descendente.
+  3. Luego nombre (`PostulacionController::ordenarCandidatos`).
+- **Contratados:** fila con fondo verde suave y borde izquierdo verde (`data-contratado`), con la leyenda "Contratado para este requerimiento" sobre la tabla.
+- La coincidencia se calcula con `App\Services\Postulacion\CoincidenciaHabilidades`, compartida con el perfil, que pinta en verde las habilidades que coinciden y en rojo las que no.
 
 #### Sección 2: Panel Consolidado de Evaluados y Contratación
 - Muestra en tiempo real todos los postulantes del requerimiento con estado `evaluado` o `contratado`.

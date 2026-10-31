@@ -7,6 +7,7 @@ use App\Http\Requests\Empleado\StoreEmpleadoRequest;
 use App\Http\Requests\Empleado\UpdateEmpleadoRequest;
 use App\Models\Empleado;
 use App\Models\Persona;
+use App\Models\Requerimiento;
 use App\Models\Rol;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
@@ -21,10 +22,11 @@ class EmpleadoController extends Controller
      */
     public function index(Request $request): View
     {
-        $estado = (string) $request->query('estado', 'todos');
+        // The directory opens on active employees.
+        $estado = (string) $request->query('estado', 'activo');
 
         if (! in_array($estado, ['todos', 'activo', 'inactivo'], true)) {
-            $estado = 'todos';
+            $estado = 'activo';
         }
 
         $rolSeleccionado = $request->filled('rol') ? (int) $request->query('rol') : null;
@@ -93,27 +95,47 @@ class EmpleadoController extends Controller
     /**
      * Display the institutional profile of the employee.
      */
-    public function show(Empleado $empleado): View
+    public function show(Request $request, Empleado $empleado): View
     {
         $empleado->load(['persona', 'rol']);
 
         return view('empleados.show', [
             'empleado' => $empleado,
             'persona' => $empleado->persona,
+            ...$this->contextoRequerimiento($request),
         ]);
     }
 
     /**
      * Show the profile of a person, including candidates without an employee record.
      */
-    public function showPersona(Persona $persona): View
+    public function showPersona(Request $request, Persona $persona): View
     {
         $persona->load('empleado.rol');
 
         return view('empleados.show', [
             'empleado' => $persona->empleado,
             'persona' => $persona,
+            ...$this->contextoRequerimiento($request),
         ]);
+    }
+
+    /**
+     * Requirement used to highlight matching skills when the profile is opened
+     * from the recruitment pipeline (?from=postulaciones&requerimiento={id}).
+     *
+     * @return array{requerimientoContexto: ?Requerimiento, habilidadesRequeridas: ?list<string>}
+     */
+    private function contextoRequerimiento(Request $request): array
+    {
+        $requerimiento = $request->query('from') === 'postulaciones' && ctype_digit((string) $request->query('requerimiento'))
+            ? Requerimiento::query()->find((int) $request->query('requerimiento'))
+            : null;
+
+        return [
+            'requerimientoContexto' => $requerimiento,
+            'habilidadesRequeridas' => $requerimiento?->habilidadesTecnicas(),
+        ];
     }
 
     /**

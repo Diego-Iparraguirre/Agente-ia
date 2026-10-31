@@ -81,7 +81,8 @@ Gestionar el ciclo de vida de los requerimientos de personal: creación asistida
 ---
 
 ### B. Gestión y Listado (`index.blade.php`)
-- Tabla estructurada con: Título, Vacantes, Departamento, Reclutador, Fecha Límite, Estado Firma, Acciones.
+- Tabla estructurada con: Título, Vacantes, Departamento, Reclutador, Fecha Límite, Estado, Acciones.
+- La columna Acciones contiene solo botones (Ver, y en los pendientes Editar, Eliminar y Aprobar y firmar) en una sola fila (`flex-nowrap`); el estado se muestra únicamente en la columna Estado.
 - **Lógica de botones por fila:**
   - **Si NO está firmado:**
     - Botón `Ver` (lleva a `show`).

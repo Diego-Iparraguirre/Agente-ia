@@ -45,7 +45,7 @@
                 </div>
             </x-card>
         @else
-            <x-table :headers="['Título', 'Vacantes', 'Departamento', 'Reclutador', 'Fecha límite', 'Estado de firma', 'Acciones']">
+            <x-table :headers="['Título', 'Vacantes', 'Departamento', 'Reclutador', 'Fecha límite', 'Estado', 'Acciones']">
                 @foreach ($requerimientos as $requerimiento)
                     @php
                         $persona = $requerimiento->empleado?->persona;
@@ -90,31 +90,29 @@
                             <x-badge :variant="$estado['variante']">{{ $estado['etiqueta'] }}</x-badge>
                         </td>
 
-                        <td class="px-6 py-4">
-                            <div class="flex flex-wrap items-center justify-end gap-2">
+                        <td class="whitespace-nowrap px-6 py-4">
+                            <div class="flex flex-nowrap items-center justify-end gap-2">
                                 <x-button variant="secondary" size="sm" :href="route('requerimientos.show', $requerimiento)">
                                     Ver
                                 </x-button>
 
-                                @if ($firmado)
-                                    <x-badge variant="success">Aprobado</x-badge>
-                                @else
+                                @unless ($firmado)
                                     <x-button variant="secondary" size="sm" :href="route('requerimientos.edit', $requerimiento)">
                                         Editar
                                     </x-button>
 
                                     @if (auth()->user()?->esAdmin())
-                                    <x-confirm-modal
-                                        title="Eliminar requerimiento"
-                                        description="¿Eliminar este requerimiento? Esta acción no se puede deshacer."
-                                        confirm-label="Eliminar"
-                                        variant="danger"
-                                        :action="route('requerimientos.destroy', $requerimiento)"
-                                        method="DELETE"
-                                        trigger-size="sm"
-                                    >
-                                        Eliminar
-                                    </x-confirm-modal>
+                                        <x-confirm-modal
+                                            title="Eliminar requerimiento"
+                                            description="¿Eliminar este requerimiento? Esta acción no se puede deshacer."
+                                            confirm-label="Eliminar"
+                                            variant="danger"
+                                            :action="route('requerimientos.destroy', $requerimiento)"
+                                            method="DELETE"
+                                            trigger-size="sm"
+                                        >
+                                            Eliminar
+                                        </x-confirm-modal>
                                     @endif
 
                                     @include('requerimientos.partials.signature-modal', [
@@ -123,7 +121,7 @@
                                         'origen' => 'index',
                                         'triggerSize' => 'sm',
                                     ])
-                                @endif
+                                @endunless
                             </div>
                         </td>
                     </tr>

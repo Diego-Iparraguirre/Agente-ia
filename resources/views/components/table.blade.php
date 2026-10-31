@@ -1,6 +1,7 @@
-@props(['headers' => []])
+@props(['headers' => [], 'flush' => false])
 
-<div {{ $attributes->merge(['class' => 'overflow-hidden rounded-xl border border-stone-200 bg-white shadow-sm']) }}>
+{{-- flush: table embedded in a card or panel, without its own rounded border and shadow. --}}
+<div {{ $attributes->merge(['class' => $flush ? 'overflow-hidden bg-white' : 'overflow-hidden rounded-xl border border-stone-200 bg-white shadow-sm']) }}>
     <div class="overflow-x-auto">
         <table class="w-full border-collapse text-left text-sm text-stone-900">
             @if (count($headers))

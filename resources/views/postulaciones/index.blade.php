@@ -57,12 +57,18 @@
                     </span>
 
                     <h2 class="mt-4 text-lg font-semibold text-stone-900">
-                        {{ $estado === 'todos' ? 'Aún no hay requerimientos' : 'Sin requerimientos en este estado' }}
+                        {{ match ($estado) {
+                            'todos' => 'Aún no hay requerimientos',
+                            'firmado' => 'No hay requerimientos firmados',
+                            default => 'Sin requerimientos en este estado',
+                        } }}
                     </h2>
                     <p class="mt-1 max-w-md text-sm text-stone-500">
-                        {{ $estado === 'todos'
-                            ? 'Crea y firma un requerimiento para comenzar a recibir postulaciones.'
-                            : 'Prueba con otro filtro para ver los procesos disponibles.' }}
+                        {{ match ($estado) {
+                            'todos' => 'Crea y firma un requerimiento para comenzar a recibir postulaciones.',
+                            'firmado' => 'Firma un requerimiento para abrir su proceso de postulación, o revisa los completos en el filtro correspondiente.',
+                            default => 'Prueba con otro filtro para ver los procesos disponibles.',
+                        } }}
                     </p>
 
                     <x-button variant="primary" class="mt-6" :href="route('requerimientos.index')">

@@ -40,12 +40,20 @@ class EmpleadoTest extends TestCase
             'activo' => false,
         ]);
 
+        // The directory opens on active employees.
         $this->get(route('empleados.index'))
+            ->assertOk()
+            ->assertSee('Ana Pérez')
+            ->assertDontSee('Luis Gómez')
+            ->assertDontSee('Limpiar filtros');
+
+        $this->get(route('empleados.index', ['estado' => 'todos']))
             ->assertOk()
             ->assertSee('Ana Pérez')
             ->assertSee('Luis Gómez')
             ->assertSee('Reclutador')
-            ->assertSee('Analista');
+            ->assertSee('Analista')
+            ->assertSee('Limpiar filtros');
 
         $this->get(route('empleados.index', ['estado' => 'activo']))
             ->assertOk()

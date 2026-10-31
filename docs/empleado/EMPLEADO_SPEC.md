@@ -60,7 +60,7 @@ La creación y actualización de empleados debe ejecutarse dentro de una transac
 - **Filtros acumulativos superiores:**
   - Botones o pills de filtro por estado:
     - **Todos**
-    - **Activos** (`activo = 1`)
+    - **Activos** (`activo = 1`): **vista inicial por defecto** de `/empleados` (y también ante un valor inválido). "Limpiar filtros" vuelve a esta vista.
     - **Inactivos** (`activo = 0`)
   - Filtro adicional por rol (`fk_rol`) mediante select discreto.
 - **Tabla de datos institucional (`<x-table>` o estructura estándar):**
@@ -109,6 +109,7 @@ Implementado mediante Alpine.js (`x-data="{ paso: 1, ... }"`) para transición f
   - Tarjeta de Datos Personales: Celular, Correo, Fecha de incorporación oficial.
   - Tarjeta de Competencias:
     - Sección de Habilidades Técnicas representadas en burbujas verdes institucionales.
+    - **Contexto de postulación:** si el perfil se abre desde el pipeline (`?from=postulaciones&requerimiento={id}`), cada habilidad técnica se pinta en **verde** si coincide con las habilidades técnicas del requerimiento y en **rojo** si no. Encima se muestra "N de M habilidades requeridas por «título»" y una leyenda. La comparación usa `App\Services\Postulacion\CoincidenciaHabilidades` (sin distinguir mayúsculas ni espacios).
     - Sección de Habilidades Blandas representadas en burbujas visuales.
   - Ocultación total de identificadores de base de datos (`id`, `fk_persona`, `fk_rol`).
 - **Acciones:**

@@ -430,7 +430,14 @@ class PostulacionTest extends TestCase
         $completo = $this->crearRequerimiento(['titulo' => 'Puesto Completo', 'estado' => 'completo']);
         $pendiente = $this->crearRequerimiento(['titulo' => 'Puesto Pendiente', 'estado' => 'pendiente']);
 
+        // The directory opens on signed requirements.
         $this->get(route('postulaciones.index'))
+            ->assertOk()
+            ->assertSee($firmado->titulo)
+            ->assertDontSee($completo->titulo)
+            ->assertDontSee($pendiente->titulo);
+
+        $this->get(route('postulaciones.index', ['estado' => 'todos']))
             ->assertOk()
             ->assertSee($firmado->titulo)
             ->assertSee($completo->titulo)
@@ -688,6 +695,90 @@ class PostulacionTest extends TestCase
             'El escáner no devolvió candidatos para el perfil solicitado.',
             EscaneoLinkedin::query()->latest('id')->firstOrFail()->mensaje
         );
+    }
+
+    public function test_pipeline_tables_share_columns_order_hired_first_and_hide_state_badges(): void
+    {
+        $requerimiento = $this->crearRequerimiento(['cantidad_vacantes' => 3]);
+
+        // CV: one hired with a low match and one initial with a full match.
+        $cvContratado = $this->crearPostulacion($requerimiento, OrigenCandidato::CV, Postulacion::ESTADO_CONTRATADO, [
+            'nombres' => 'Carla', 'apellidos' => 'Contratada', 'correo' => 'carla@example.com',
+            'habilidades' => ['tecnicas' => ['Java'], 'blandas' => []],
+        ]);
+        $cvContratado->update(['doc_solicitud' => 'curriculums/carla.pdf']);
+        $this->crearPostulacion($requerimiento, OrigenCandidato::CV, Postulacion::ESTADO_INICIAL, [
+            'nombres' => 'Iván', 'apellidos' => 'Inicial', 'correo' => 'ivan@example.com',
+            'habilidades' => ['tecnicas' => ['php', 'Laravel'], 'blandas' => []],
+        ]);
+
+        // LinkedIn: skills match is shown even without soft skills.
+        $linkedinEvaluado = $this->crearPostulacion($requerimiento, OrigenCandidato::LINKEDIN, Postulacion::ESTADO_EVALUADO, [
+            'nombres' => 'Lucía', 'apellidos' => 'Linkedin', 'correo' => 'lucia@example.com',
+            'habilidades' => ['tecnicas' => ['Laravel'], 'blandas' => []],
+        ]);
+        $linkedinEvaluado->update(['enlace_perfil' => 'https://pe.linkedin.com/in/lucia']);
+
+        // Internos: a hired employee goes first even with 0% match.
+        $empleadoContratado = $this->crearEmpleado(['nombres' => 'Zoe', 'apellidos' => 'Interna', 'correo' => 'zoe@example.com'], ['Go']);
+        Postulacion::create([
+            'fk_persona' => $empleadoContratado->fk_persona,
+            'fk_requerimiento' => $requerimiento->id,
+            'fk_origen' => OrigenCandidato::idPorNombre(OrigenCandidato::INTERNO),
+            'estado' => Postulacion::ESTADO_CONTRATADO,
+        ]);
+        $this->crearEmpleado(['nombres' => 'Abel', 'apellidos' => 'Experto', 'correo' => 'abel@example.com'], ['PHP', 'Laravel']);
+
+        $html = $this->get(route('postulaciones.show', $requerimiento))->assertOk()->getContent();
+
+        // Hired rows are highlighted and listed first in their tables.
+        $this->assertSame(2, substr_count($html, 'data-contratado'));
+        $this->assertLessThan(strpos($html, 'Iván Inicial'), strpos($html, 'Carla Contratada'));
+        $this->assertLessThan(strpos($html, 'Abel Experto'), strpos($html, 'Zoe Interna'));
+        $this->assertStringContainsString('Contratado para este requerimiento', $html);
+
+        // Same columns and match info in every tab, without the "Coincide en" detail.
+        $this->assertStringNotContainsString('Coincide en', $html);
+        $this->assertStringNotContainsString('En evaluación', $html);
+        $this->assertStringContainsString('2 de 2 habilidades', $html);
+        $this->assertStringContainsString('Ver CV', $html);
+        $this->assertStringContainsString('Abrir LinkedIn', $html);
+        $this->assertStringNotContainsString('>Documento<', $html);
+
+        // The LinkedIn table (as refreshed after a scan) has no state badges next to the buttons.
+        EscaneoLinkedin::create(['fk_requerimiento' => $requerimiento->id, 'estado' => EscaneoLinkedin::COMPLETADO]);
+        $tabla = $this->getJson(route('postulaciones.linkedin.estado', $requerimiento))->json('tabla');
+
+        $this->assertStringContainsString('Lucía Linkedin', $tabla);
+        $this->assertStringContainsString('50%', $tabla);
+        $this->assertStringContainsString('1 de 2 habilidades', $tabla);
+        $this->assertStringContainsString('Degradar', $tabla);
+        $this->assertStringNotContainsString('Evaluado', $tabla);
+        $this->assertStringNotContainsString('Inicial', $tabla);
+    }
+
+    public function test_profile_opened_from_the_pipeline_highlights_matching_skills(): void
+    {
+        $requerimiento = $this->crearRequerimiento();
+        $postulacion = $this->crearPostulacion($requerimiento, OrigenCandidato::LINKEDIN, Postulacion::ESTADO_INICIAL, [
+            'habilidades' => ['tecnicas' => ['php', 'Docker', 'Vue'], 'blandas' => []],
+        ]);
+
+        $html = $this->get(route('empleados.persona.show', [
+            'persona' => $postulacion->fk_persona,
+            'from' => 'postulaciones',
+            'requerimiento' => $requerimiento->id,
+        ]))->assertOk()->getContent();
+
+        $this->assertStringContainsString('data-coincidencia-requerimiento', $html);
+        $this->assertSame(1, substr_count($html, 'data-habilidad-coincide'));
+        $this->assertSame(2, substr_count($html, 'data-habilidad-no-coincide'));
+        $this->assertStringContainsString('1 de 2', $html);
+
+        $this->get(route('empleados.persona.show', $postulacion->fk_persona))
+            ->assertOk()
+            ->assertDontSee('data-coincidencia-requerimiento', false)
+            ->assertDontSee('data-habilidad-no-coincide', false);
     }
 
     public function test_legacy_cv_stored_on_the_public_disk_can_still_be_downloaded(): void
