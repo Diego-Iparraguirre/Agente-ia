@@ -318,6 +318,7 @@ class RequerimientoController extends Controller
     private function opcionesFormulario(): array
     {
         $empleados = Empleado::query()
+            ->reclutadores()
             ->with(['persona', 'rol'])
             ->get()
             ->sortBy(fn (Empleado $empleado): string => mb_strtolower(

@@ -19,7 +19,7 @@ class TituloAgenteTest extends TestCase
     private function contexto(): array
     {
         $user = User::factory()->create();
-        $rol = Rol::create(['nombre_rol' => 'Reclutador']);
+        $rol = Rol::forceCreate(['id' => Rol::RECLUTADOR, 'nombre_rol' => 'Reclutador']);
         $departamento = Departamento::create(['nombre_departamento' => 'Tecnología']);
         $modalidad = Modalidad::create(['nombre_modalidad' => 'Remoto']);
         $persona = Persona::create([

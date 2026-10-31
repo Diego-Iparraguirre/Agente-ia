@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -34,6 +35,14 @@ class Empleado extends Model
         static::creating(function (Empleado $empleado): void {
             $empleado->fec_incorporacion ??= now()->toDateString();
         });
+    }
+
+    /**
+     * Active employees with the recruiter role, eligible to own a requirement.
+     */
+    public function scopeReclutadores(Builder $query): Builder
+    {
+        return $query->where('fk_rol', Rol::RECLUTADOR)->where('activo', true);
     }
 
     public function persona(): BelongsTo

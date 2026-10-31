@@ -184,7 +184,7 @@
                                     required
                                     @class([$inputClass, $errorClass => $errors->has('fk_reclutador')])
                                 >
-                                    <option value="">Selecciona un empleado</option>
+                                    <option value="">Selecciona un reclutador</option>
                                     @foreach ($empleados as $empleado)
                                         @php
                                             $nombreEmpleado = trim(($empleado->persona?->nombres ?? '').' '.($empleado->persona?->apellidos ?? ''));

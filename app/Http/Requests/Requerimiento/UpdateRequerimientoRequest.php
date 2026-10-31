@@ -3,8 +3,10 @@
 namespace App\Http\Requests\Requerimiento;
 
 use App\Models\Requerimiento;
+use App\Models\Rol;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class UpdateRequerimientoRequest extends FormRequest
 {
@@ -57,7 +59,13 @@ class UpdateRequerimientoRequest extends FormRequest
             'fecha_limite' => ['nullable', 'date'],
             'fk_departamento' => ['required', 'integer', 'exists:departamento,id'],
             'fk_modalidad' => ['required', 'integer', 'exists:modalidad,id'],
-            'fk_reclutador' => ['required', 'integer', 'exists:empleado,id'],
+            'fk_reclutador' => [
+                'required',
+                'integer',
+                Rule::exists('empleado', 'id')
+                    ->where('fk_rol', Rol::RECLUTADOR)
+                    ->where('activo', true),
+            ],
             'habilidades_tecnicas' => ['nullable', 'array'],
             'habilidades_tecnicas.*' => ['string', 'max:255'],
             'habilidades_blandas' => ['nullable', 'array'],

@@ -41,7 +41,7 @@ Gestionar el ciclo de vida de los requerimientos de personal: creación asistida
   - `cantidad_vacantes` (integer)
   - `fecha_limite` (date)
   - `fk_departamento` (select con opciones de tabla `departamento`)
-  - `fk_reclutador` (select con opciones de tabla `empleado`)
+  - `fk_reclutador` (select que solo lista empleados activos con rol Reclutador, `fk_rol = Rol::RECLUTADOR` (2), mediante el scope `Empleado::reclutadores()`; el backend valida la misma condición con `Rule::exists` y rechaza cualquier otro empleado)
 - **Detalle Técnico (Asistido por Agente n8n):**
   - Componente de chat interactivo en Alpine.js que consume el webhook de n8n.
   - Mientras `completado: false`: muestra la conversación para que el reclutador responda.
