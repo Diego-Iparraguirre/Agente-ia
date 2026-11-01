@@ -20,9 +20,16 @@
             <p class="text-xs font-semibold uppercase tracking-wider text-amber-900">Organización</p>
             <h1 class="mt-2 text-3xl font-semibold tracking-tight text-stone-900">Configuración</h1>
             <p class="mt-2 max-w-2xl text-base text-stone-500">
-                Datos de la empresa que se usan como receptor en las facturas y boletas de los pagos del plan.
+                Administra los datos de la organización y el acceso de sus usuarios.
             </p>
         </header>
+
+        <div class="grid grid-cols-1 gap-6 lg:grid-cols-12">
+            <aside class="lg:col-span-3">
+                @include('configuracion.partials.menu', ['activa' => 'empresa'])
+            </aside>
+
+            <div class="space-y-6 lg:col-span-9">
 
         @unless ($empresa)
             <div class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" role="status" data-empresa-pendiente>
@@ -31,8 +38,8 @@
             </div>
         @endunless
 
-        <div class="grid grid-cols-1 gap-6 lg:grid-cols-12">
-            <div class="lg:col-span-7">
+        <div class="grid grid-cols-1 gap-6 xl:grid-cols-12">
+            <div class="xl:col-span-7">
                 <x-card title="Datos de la empresa" description="Receptor de los comprobantes de pago.">
                     <form
                         method="POST"
@@ -109,7 +116,7 @@
                 </x-card>
             </div>
 
-            <aside class="lg:col-span-5">
+            <aside class="xl:col-span-5">
                 <x-card title="Emisor de los comprobantes" description="Datos fijos del proveedor del servicio.">
                     <dl class="space-y-3 text-sm">
                         <div>
@@ -131,6 +138,8 @@
                     </dl>
                 </x-card>
             </aside>
+        </div>
+            </div>
         </div>
     </div>
 </x-admin-layout>

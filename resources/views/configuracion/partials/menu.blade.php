@@ -1,0 +1,53 @@
+{{--
+    Options menu of Configuración. Param: $activa ('empresa' | 'usuarios').
+    Options that the user cannot use are not listed.
+--}}
+@php
+    $opciones = [
+        [
+            'clave' => 'empresa',
+            'titulo' => 'Datos de la empresa',
+            'descripcion' => 'Receptor de facturas y boletas',
+            'href' => route('configuracion.index'),
+            'visible' => true,
+            'icono' => 'M2.25 21h19.5m-18-18v18m10.5-18v18m6-13.5V21M6.75 6.75h.75m-.75 3h.75m-.75 3h.75m3-6h.75m-.75 3h.75m-.75 3h.75M6.75 21v-3.375c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21M3 3h12m-.75 4.5H21m-3.75 3.75h.008v.008h-.008v-.008zm0 3h.008v.008h-.008v-.008zm0 3h.008v.008h-.008v-.008z',
+        ],
+        [
+            'clave' => 'usuarios',
+            'titulo' => 'Usuarios y permisos',
+            'descripcion' => 'Roles y acceso de las cuentas',
+            'href' => route('configuracion.usuarios.index'),
+            'visible' => auth()->user()?->puedeGestionarUsuarios() === true,
+            'icono' => 'M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z',
+        ],
+    ];
+@endphp
+
+<nav class="rounded-xl border border-stone-200 bg-[#FAF7F2] p-2" aria-label="Opciones de configuración" data-menu-configuracion>
+    <p class="px-3 pb-2 pt-1 text-[11px] font-semibold uppercase tracking-wider text-stone-500">Opciones</p>
+    <ul class="space-y-1">
+        @foreach ($opciones as $opcion)
+            @continue (! $opcion['visible'])
+            @php($esActiva = $activa === $opcion['clave'])
+            <li>
+                <a
+                    href="{{ $opcion['href'] }}"
+                    @if ($esActiva) aria-current="page" @endif
+                    @class([
+                        'flex items-start gap-3 rounded-lg px-3 py-2.5 transition-colors',
+                        'bg-[#E8DFC8] text-stone-900' => $esActiva,
+                        'text-stone-700 hover:bg-[#EFE9E1] hover:text-stone-900' => ! $esActiva,
+                    ])
+                >
+                    <svg @class(['mt-0.5 h-5 w-5 shrink-0', 'text-amber-900' => $esActiva, 'text-stone-500' => ! $esActiva]) fill="none" viewBox="0 0 24 24" stroke-width="1.6" stroke="currentColor" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="{{ $opcion['icono'] }}" />
+                    </svg>
+                    <span class="min-w-0">
+                        <span @class(['block text-sm', 'font-semibold' => $esActiva, 'font-medium' => ! $esActiva])>{{ $opcion['titulo'] }}</span>
+                        <span class="block text-xs text-stone-500">{{ $opcion['descripcion'] }}</span>
+                    </span>
+                </a>
+            </li>
+        @endforeach
+    </ul>
+</nav>
