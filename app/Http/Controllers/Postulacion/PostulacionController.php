@@ -134,19 +134,6 @@ class PostulacionController extends Controller
     }
 
     /**
-     * Refresh the consolidated panel of evaluated and hired candidates.
-     */
-    public function evaluados(Requerimiento $requerimiento): View
-    {
-        $requerimiento->load(['postulaciones.persona', 'postulaciones.candidato', 'postulaciones.origen']);
-
-        return view('postulaciones.partials.evaluados-contenido', [
-            'requerimiento' => $requerimiento,
-            ...$this->datosPanel($requerimiento),
-        ]);
-    }
-
-    /**
      * Register an active internal employee as an evaluated candidate.
      */
     public function avanzarInterno(Requerimiento $requerimiento, Empleado $empleado): RedirectResponse

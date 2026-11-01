@@ -94,9 +94,6 @@
             tab: @js($tabInicial),
             modalCv: @js($modalCvAbierto),
             enviandoCv: false,
-            cargandoPanel: false,
-            errorPanel: false,
-            panelUrl: @js(route('postulaciones.evaluados', $requerimiento)),
             escaneo: @js($estadoEscaneo),
             escaneoUrl: @js(route('postulaciones.linkedin.estado', $requerimiento)),
             cancelarUrl: @js(route('postulaciones.linkedin.cancelar', $requerimiento)),
@@ -198,33 +195,6 @@
                     }));
                 } catch (error) {
                     // Network hiccup: the next poll will retry.
-                }
-            },
-            async refrescarPanel() {
-                this.cargandoPanel = true;
-                this.errorPanel = false;
-
-                try {
-                    const respuesta = await fetch(this.panelUrl, {
-                        headers: {
-                            'Accept': 'text/html',
-                            'X-Requested-With': 'XMLHttpRequest',
-                        },
-                    });
-
-                    if (! respuesta.ok) {
-                        throw new Error('No se pudo refrescar el panel.');
-                    }
-
-                    this.$refs.panelContenido.innerHTML = await respuesta.text();
-
-                    if (window.Alpine) {
-                        window.Alpine.initTree(this.$refs.panelContenido);
-                    }
-                } catch (error) {
-                    this.errorPanel = true;
-                } finally {
-                    this.cargandoPanel = false;
                 }
             },
         }"
@@ -483,34 +453,15 @@
 
             <aside class="space-y-4 lg:col-span-4">
                 <section class="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
-                    <div class="flex items-start justify-between gap-3 border-b border-stone-200 px-5 py-4">
-                        <div>
-                            <h2 class="text-base font-semibold text-stone-900">Candidatos evaluados</h2>
-                            <p class="mt-0.5 text-xs text-stone-500">
-                                {{ $contratados }} contratados · {{ $vacantesDisponibles }} vacantes disponibles
-                            </p>
-                        </div>
-
-                        <button
-                            type="button"
-                            x-on:click="refrescarPanel()"
-                            x-bind:disabled="cargandoPanel"
-                            class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-stone-300 bg-[#EFE9E1] text-stone-700 transition hover:bg-[#E5DDCF] focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-900 disabled:opacity-50"
-                            title="Refrescar panel"
-                        >
-                            <span class="sr-only">Refrescar panel</span>
-                            <svg class="h-4 w-4" x-bind:class="cargandoPanel ? 'animate-spin' : ''" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992V4.356m-4.992 4.992l3.181-3.182a9 9 0 10-2.328 9.019M3.515 14.652h4.992v4.992m-4.992-4.992l3.181 3.182a9 9 0 10 2.328-9.019" />
-                            </svg>
-                        </button>
+                    <div class="border-b border-stone-200 px-5 py-4">
+                        <h2 class="text-base font-semibold text-stone-900">Candidatos evaluados</h2>
+                        <p class="mt-0.5 text-xs text-stone-500">
+                            {{ $contratados }} contratados · {{ $vacantesDisponibles }} vacantes disponibles
+                        </p>
                     </div>
 
-                    <div x-ref="panelContenido" x-bind:class="cargandoPanel ? 'opacity-60' : ''" class="transition-opacity">
+                    <div>
                         @include('postulaciones.partials.evaluados-contenido')
-                    </div>
-
-                    <div x-show="errorPanel" class="border-t border-red-200 bg-red-50 px-5 py-3 text-xs text-red-700" role="alert">
-                        No se pudo actualizar el panel. Intenta nuevamente.
                     </div>
 
                     <div class="border-t border-stone-200 bg-[#FAF7F2] px-5 py-4">

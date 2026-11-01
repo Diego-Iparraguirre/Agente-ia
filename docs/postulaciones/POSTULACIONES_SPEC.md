@@ -128,7 +128,7 @@ Administrar el proceso de captación y evaluación de candidatos por requerimien
 
 #### Sección 2: Panel Consolidado de Evaluados y Contratación
 - Muestra en tiempo real todos los postulantes del requerimiento con estado `evaluado` o `contratado`.
-- Botón de refresco manual dinámico (Fetch / Alpine.js).
+- Se actualiza al recargar la página después de cada acción (Avanzar, Degradar, Contratar); no tiene botón de refresco manual.
 - Columnas: Nombre completo, Origen (`<x-badge>`: Interno / CV / LinkedIn), Estado actual, Acciones.
 - **Acción "Degradar":** Cambia de `evaluado` a `inicial`.
 - **Acción "Contratar":**
@@ -185,7 +185,6 @@ Administrar el proceso de captación y evaluación de candidatos por requerimien
 | GET | `/postulaciones` | `postulaciones.index` | Directorio de requerimientos con filtros Todos, Firmados y Completos. |
 | GET | `/postulaciones/{requerimiento}` | `postulaciones.show` | Pipeline del requerimiento con pestañas Internos, CV y LinkedIn. |
 | GET | `/postulaciones/candidatos-externos/{candidato}` | `postulaciones.candidato.show` | Perfil del candidato externo (verde/rojo con contexto); si ya fue contratado, redirige al perfil de empleado. |
-| GET | `/postulaciones/{requerimiento}/evaluados` | `postulaciones.evaluados` | Parcial HTML del panel consolidado para refresco con Fetch/Alpine.js. |
 | POST | `/postulaciones/{requerimiento}/internos/{empleado}/avanzar` | `postulaciones.internos.avanzar` | Registra un colaborador activo como postulación interna evaluada. |
 | POST | `/postulaciones/{requerimiento}/cv` | `postulaciones.cv.store` | Almacena el CV y crea persona/postulación en una transacción. |
 | GET | `/postulaciones/candidatos/{postulacion}/descargar-cv` | `postulaciones.cv.download` | Descarga autenticada del CV almacenado en el disco privado `local`. |
