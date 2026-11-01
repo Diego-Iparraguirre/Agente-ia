@@ -110,9 +110,9 @@
                                 @forelse ($contratados as $postulacion)
                                     <div class="flex items-center justify-between gap-4 py-3">
                                         <div class="min-w-0">
-                                            <p class="truncate text-sm font-medium text-stone-900">{{ $postulacion->persona?->nombre_completo ?? 'Candidato sin nombre' }}</p>
+                                            <p class="truncate text-sm font-medium text-stone-900">{{ $postulacion->postulante()?->nombre_completo ?? 'Candidato sin nombre' }}</p>
                                             <p class="mt-0.5 text-xs text-stone-500">
-                                                {{ $postulacion->persona?->correo ?: 'Sin correo registrado' }}
+                                                {{ $postulacion->postulante()?->correo ?: 'Sin correo registrado' }}
                                             </p>
                                         </div>
                                         <x-badge variant="success">{{ $postulacion->origen?->nombre_origen ?? 'Candidato' }}</x-badge>

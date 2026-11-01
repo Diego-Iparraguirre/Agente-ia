@@ -23,7 +23,14 @@
             'activo' => 'Activos',
             'inactivo' => 'Inactivos',
         ];
-        $hayFiltros = $estado !== 'todos' || $rolSeleccionado !== null;
+        // The default view (active employees) is not considered a filter.
+        $hayFiltros = $estado !== 'activo' || $rolSeleccionado !== null || $busqueda !== '' || $soloIncompletos;
+        // Query string shared by the state pills so they keep the other filters.
+        $filtrosActuales = array_filter([
+            'rol' => $rolSeleccionado,
+            'q' => $busqueda !== '' ? $busqueda : null,
+            'incompletos' => $soloIncompletos ? 1 : null,
+        ]);
     @endphp
 
     <div class="-m-8 min-h-[calc(100vh-4rem)] bg-white p-8">
@@ -36,12 +43,74 @@
                 </p>
             </header>
 
-            <div class="rounded-xl border border-stone-200 bg-white p-4 shadow-sm">
-                <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-                    <nav class="flex flex-wrap items-center gap-2" aria-label="Filtrar por estado">
+            <div data-dinamico="aviso-incompletos">
+                @if ($totalIncompletos > 0)
+                    <div class="flex flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 sm:flex-row sm:items-center sm:justify-between" role="status" data-aviso-incompletos>
+                        <div class="flex items-start gap-2">
+                            <svg class="mt-0.5 h-4 w-4 shrink-0 text-amber-700" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m0 3h.008v.008H12v-.008zM21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            </svg>
+                            <p>
+                                <span class="font-semibold">
+                                    {{ $totalIncompletos }} {{ $totalIncompletos === 1 ? 'empleado tiene' : 'empleados tienen' }} datos incompletos.
+                                </span>
+                                Completa su contacto, correo y habilidades para que el registro sea válido. Suele ocurrir con los candidatos recién contratados desde CV o LinkedIn.
+                            </p>
+                        </div>
+                        @if ($soloIncompletos)
+                            <x-button variant="secondary" size="sm" class="shrink-0" :href="route('empleados.index', array_filter(['estado' => $estado, 'rol' => $rolSeleccionado, 'q' => $busqueda ?: null]))">Ver todos</x-button>
+                        @else
+                            <x-button variant="primary" size="sm" class="shrink-0" :href="route('empleados.index', array_filter(['estado' => $estado, 'rol' => $rolSeleccionado, 'q' => $busqueda ?: null, 'incompletos' => 1]))">Ver incompletos</x-button>
+                        @endif
+                    </div>
+                @endif
+            </div>
+
+            <form
+                method="GET"
+                action="{{ route('empleados.index') }}"
+                class="space-y-4 rounded-xl border border-stone-200 bg-white p-4 shadow-sm"
+                role="search"
+                x-data="filtrosDinamicos"
+                x-on:submit.prevent="actualizar()"
+                x-on:change="actualizar()"
+            >
+                <input type="hidden" name="estado" value="{{ $estado }}">
+                @if ($soloIncompletos)
+                    <input type="hidden" name="incompletos" value="1">
+                @endif
+
+                <div class="flex flex-col gap-4 lg:flex-row lg:items-end">
+                    <x-busqueda class="flex-1" :value="$busqueda" placeholder="Nombres y/o apellidos" />
+
+                    <div class="lg:w-56">
+                        <label for="rol" class="mb-1 block text-xs font-semibold uppercase tracking-wider text-stone-700">
+                            Rol
+                        </label>
+                        <select
+                            id="rol"
+                            name="rol"
+                            class="block w-full rounded-lg border-stone-300 bg-white py-2 pl-3 pr-9 text-sm text-stone-900 shadow-sm focus:border-amber-900 focus:ring-amber-900"
+                        >
+                            <option value="">Todos los roles</option>
+                            @foreach ($roles as $rol)
+                                <option value="{{ $rol->id }}" @selected((string) $rolSeleccionado === (string) $rol->id)>
+                                    {{ $rol->nombre_rol }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <noscript>
+                        <x-button type="submit" variant="secondary" size="sm">Filtrar</x-button>
+                    </noscript>
+                </div>
+
+                <div class="flex flex-col gap-3 border-t border-stone-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
+                    <nav class="flex flex-wrap items-center gap-2" aria-label="Filtrar por estado" data-dinamico="pills">
                         @foreach ($estados as $valor => $etiqueta)
                             <a
-                                href="{{ route('empleados.index', array_merge($filtrosRol, ['estado' => $valor])) }}"
+                                href="{{ route('empleados.index', array_merge($filtrosActuales, ['estado' => $valor])) }}"
                                 @class([
                                     'inline-flex items-center rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors',
                                     'bg-amber-900 text-white shadow-sm' => $estado === $valor,
@@ -53,43 +122,16 @@
                         @endforeach
                     </nav>
 
-                    <div class="flex flex-wrap items-end gap-3">
-                        <form method="GET" action="{{ route('empleados.index') }}" class="flex items-end gap-2" x-data>
-                            <input type="hidden" name="estado" value="{{ $estado }}">
-
-                            <div>
-                                <label for="rol" class="mb-1 block text-xs font-semibold uppercase tracking-wider text-stone-700">
-                                    Rol
-                                </label>
-                                <select
-                                    id="rol"
-                                    name="rol"
-                                    x-on:change="$el.form.submit()"
-                                    class="block min-w-44 rounded-lg border-stone-300 bg-white py-2 pl-3 pr-9 text-sm text-stone-900 shadow-sm focus:border-amber-900 focus:ring-amber-900"
-                                >
-                                    <option value="">Todos los roles</option>
-                                    @foreach ($roles as $rol)
-                                        <option value="{{ $rol->id }}" @selected((string) $rolSeleccionado === (string) $rol->id)>
-                                            {{ $rol->nombre_rol }}
-                                        </option>
-                                    @endforeach
-                                </select>
-                            </div>
-
-                            <noscript>
-                                <x-button type="submit" variant="secondary" size="sm">Filtrar</x-button>
-                            </noscript>
-                        </form>
-
+                    <div class="flex items-center gap-3 text-xs text-stone-500" data-dinamico="resumen">
+                        <span>{{ $empleados->total() }} {{ $empleados->total() === 1 ? 'empleado' : 'empleados' }}</span>
                         @if ($hayFiltros)
-                            <x-button variant="secondary" size="sm" :href="route('empleados.index')">
-                                Limpiar filtros
-                            </x-button>
+                            <x-button variant="secondary" size="sm" :href="route('empleados.index')">Limpiar filtros</x-button>
                         @endif
                     </div>
                 </div>
-            </div>
+            </form>
 
+            <div data-dinamico="resultados" class="space-y-6">
             @if ($empleados->isEmpty())
                 <x-card>
                     <div class="flex flex-col items-center justify-center px-6 py-12 text-center">
@@ -100,11 +142,11 @@
                         </span>
 
                         <h2 class="mt-4 text-lg font-semibold text-stone-900">
-                            {{ $hayFiltros ? 'Sin resultados para los filtros' : 'Aún no hay empleados' }}
+                            {{ $hayFiltros ? 'Sin resultados para los filtros' : 'Aún no hay empleados activos' }}
                         </h2>
                         <p class="mt-1 max-w-md text-sm text-stone-500">
                             {{ $hayFiltros
-                                ? 'Prueba con otro estado o rol, o limpia los filtros para ver todo el personal.'
+                                ? 'Prueba con otro estado o rol, o limpia los filtros para volver al personal activo.'
                                 : 'Registra al primer colaborador para comenzar a administrar el personal interno.' }}
                         </p>
 
@@ -136,7 +178,18 @@
                                 >
                                     {{ $nombreCompleto }}
                                 </a>
-                                <p class="mt-0.5 text-xs text-stone-500">Personal interno</p>
+                                @php
+                                    $faltantes = $persona?->camposFaltantes() ?? ['Datos personales'];
+                                    $origenContratacion = $persona?->candidatoOrigen;
+                                @endphp
+                                <p class="mt-0.5 text-xs text-stone-500">
+                                    {{ $origenContratacion ? 'Contratado desde CV/LinkedIn' : 'Personal interno' }}
+                                </p>
+                                @if ($faltantes !== [])
+                                    <span class="mt-1 inline-flex" title="Faltan: {{ implode(', ', $faltantes) }}" data-empleado-incompleto>
+                                        <x-badge variant="pending">Datos incompletos</x-badge>
+                                    </span>
+                                @endif
                             </td>
 
                             <td class="px-6 py-4">
@@ -166,8 +219,8 @@
                                         Ver
                                     </x-button>
 
-                                    <x-button variant="secondary" size="sm" :href="route('empleados.edit', $empleado)">
-                                        Editar
+                                    <x-button :variant="$faltantes !== [] ? 'primary' : 'secondary'" size="sm" :href="route('empleados.edit', $empleado)">
+                                        {{ $faltantes !== [] ? 'Completar' : 'Editar' }}
                                     </x-button>
 
                                     <x-confirm-modal
@@ -195,6 +248,7 @@
                     </div>
                 @endif
             @endif
+            </div>
         </div>
     </div>
 </x-admin-layout>

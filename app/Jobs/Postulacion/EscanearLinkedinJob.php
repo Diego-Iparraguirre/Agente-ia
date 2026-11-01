@@ -5,11 +5,11 @@ namespace App\Jobs\Postulacion;
 use App\Http\Middleware\AsegurarAgentesDisponibles;
 use App\Models\EscaneoLinkedin;
 use App\Models\OrigenCandidato;
-use App\Models\Persona;
 use App\Models\Postulacion;
 use App\Models\Requerimiento;
 use App\Services\Plan\PlanOrganizacion;
 use App\Services\Postulacion\NormalizadorCandidatos;
+use App\Services\Postulacion\RegistroCandidatosExternos;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\DB;
@@ -214,22 +214,24 @@ class EscanearLinkedinJob implements ShouldQueue
                     continue;
                 }
 
-                $persona = Persona::create([
-                    'nombres' => $candidato['nombres'],
-                    'apellidos' => $candidato['apellidos'],
-                    'celular' => $candidato['celular'],
-                    'correo' => $candidato['correo'],
-                    'habilidades' => $candidato['habilidades'],
+                // External candidates are stored outside `persona` until they are hired.
+                $externo = app(RegistroCandidatosExternos::class)->registrar($candidato);
+
+                $postulacion = Postulacion::query()->firstOrNew([
+                    'fk_candidato' => $externo->getKey(),
+                    'fk_requerimiento' => $requerimiento->getKey(),
                 ]);
 
-                Postulacion::create([
-                    'fk_persona' => $persona->getKey(),
-                    'fk_requerimiento' => $requerimiento->getKey(),
+                if ($postulacion->exists) {
+                    continue;
+                }
+
+                $postulacion->fill([
                     'fk_origen' => $origenId,
                     'enlace_perfil' => $candidato['enlace_perfil'],
                     'fec_postulacion' => now()->toDateString(),
                     'estado' => Postulacion::ESTADO_INICIAL,
-                ]);
+                ])->save();
 
                 $registrados++;
             }

@@ -25,6 +25,89 @@
             </p>
         </header>
 
+        @php
+            $estadosFiltro = [
+                'todos' => 'Todos',
+                'pendiente' => 'Pendientes',
+                'firmado' => 'Firmados',
+                'completo' => 'Completos',
+            ];
+            $filtroLabel = 'mb-1 block text-xs font-semibold uppercase tracking-wider text-stone-700';
+            $filtroInput = 'block w-full rounded-lg border-stone-300 bg-white py-2 px-3 text-sm text-stone-900 placeholder:text-stone-400 shadow-sm focus:border-amber-900 focus:ring-amber-900';
+        @endphp
+
+        <form
+            method="GET"
+            action="{{ route('requerimientos.index') }}"
+            class="space-y-4 rounded-xl border border-stone-200 bg-white p-4 shadow-sm"
+            role="search"
+            x-data="filtrosDinamicos"
+            x-on:submit.prevent="actualizar()"
+            x-on:change="actualizar()"
+        >
+            <input type="hidden" name="estado" value="{{ $filtros['estado'] }}">
+
+            <div class="flex flex-col gap-4 lg:flex-row lg:items-end">
+                <x-busqueda
+                    class="flex-1"
+                    :value="$filtros['q']"
+                    placeholder="Título del puesto o nombre del reclutador"
+                />
+
+                <div class="lg:w-56">
+                    <label for="departamento" class="{{ $filtroLabel }}">Departamento</label>
+                    <select id="departamento" name="departamento" class="{{ $filtroInput }} pr-9">
+                        <option value="">Todos los departamentos</option>
+                        @foreach ($departamentos as $departamento)
+                            <option value="{{ $departamento->id }}" @selected($filtros['departamento'] === $departamento->id)>
+                                {{ $departamento->nombre_departamento }}
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3 lg:w-80">
+                    <div>
+                        <label for="desde" class="{{ $filtroLabel }}">Fecha límite desde</label>
+                        <input id="desde" name="desde" type="date" value="{{ $filtros['desde'] }}" class="{{ $filtroInput }}">
+                    </div>
+                    <div>
+                        <label for="hasta" class="{{ $filtroLabel }}">Hasta</label>
+                        <input id="hasta" name="hasta" type="date" value="{{ $filtros['hasta'] }}" class="{{ $filtroInput }}">
+                    </div>
+                </div>
+
+                <noscript>
+                    <x-button type="submit" variant="primary" class="shrink-0">Filtrar</x-button>
+                </noscript>
+            </div>
+
+            <div class="flex flex-col gap-3 border-t border-stone-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
+                <nav class="flex flex-wrap items-center gap-2" aria-label="Filtrar por estado" data-dinamico="pills">
+                    @foreach ($estadosFiltro as $valor => $etiqueta)
+                        <a
+                            href="{{ route('requerimientos.index', array_merge(request()->except(['estado', 'page']), ['estado' => $valor])) }}"
+                            @class([
+                                'inline-flex items-center rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors',
+                                'bg-amber-900 text-white shadow-sm' => $filtros['estado'] === $valor,
+                                'border border-stone-300 bg-[#EFE9E1] text-stone-900 hover:bg-[#E5DDCF]' => $filtros['estado'] !== $valor,
+                            ])
+                        >
+                            {{ $etiqueta }}
+                        </a>
+                    @endforeach
+                </nav>
+
+                <div class="flex items-center gap-3 text-xs text-stone-500" data-dinamico="resumen">
+                    <span>{{ $requerimientos->total() }} {{ $requerimientos->total() === 1 ? 'requerimiento' : 'requerimientos' }}</span>
+                    @if ($hayFiltros)
+                        <x-button variant="secondary" size="sm" :href="route('requerimientos.index')">Limpiar filtros</x-button>
+                    @endif
+                </div>
+            </div>
+        </form>
+
+        <div data-dinamico="resultados" class="space-y-6">
         @if ($requerimientos->isEmpty())
             <x-card>
                 <div class="flex flex-col items-center justify-center px-6 py-12 text-center">
@@ -34,18 +117,28 @@
                         </svg>
                     </span>
 
-                    <h2 class="mt-4 text-lg font-semibold text-stone-900">Aún no hay requerimientos</h2>
+                    <h2 class="mt-4 text-lg font-semibold text-stone-900">
+                        {{ $hayFiltros ? 'Sin resultados para la búsqueda' : 'Aún no hay requerimientos' }}
+                    </h2>
                     <p class="mt-1 max-w-md text-sm text-stone-500">
-                        Crea el primer requerimiento y define el perfil del puesto con ayuda del asistente.
+                        {{ $hayFiltros
+                            ? 'Prueba con otro término, estado, departamento o rango de fechas.'
+                            : 'Crea el primer requerimiento y define el perfil del puesto con ayuda del asistente.' }}
                     </p>
 
-                    <x-button variant="primary" class="mt-6" :href="route('requerimientos.create')">
-                        Crear requerimiento
-                    </x-button>
+                    @if ($hayFiltros)
+                        <x-button variant="secondary" class="mt-6" :href="route('requerimientos.index')">
+                            Limpiar filtros
+                        </x-button>
+                    @else
+                        <x-button variant="primary" class="mt-6" :href="route('requerimientos.create')">
+                            Crear requerimiento
+                        </x-button>
+                    @endif
                 </div>
             </x-card>
         @else
-            <x-table :headers="['Título', 'Vacantes', 'Departamento', 'Reclutador', 'Fecha límite', 'Estado de firma', 'Acciones']">
+            <x-table :headers="['Título', 'Vacantes', 'Departamento', 'Reclutador', 'Fecha límite', 'Estado', 'Acciones']">
                 @foreach ($requerimientos as $requerimiento)
                     @php
                         $persona = $requerimiento->empleado?->persona;
@@ -60,7 +153,7 @@
                     @endphp
 
                     <tr>
-                        <td class="px-6 py-4">
+                        <td class="min-w-[16rem] px-6 py-4">
                             <a
                                 href="{{ route('requerimientos.show', $requerimiento) }}"
                                 class="font-medium text-stone-900 transition hover:text-amber-900"
@@ -90,40 +183,43 @@
                             <x-badge :variant="$estado['variante']">{{ $estado['etiqueta'] }}</x-badge>
                         </td>
 
-                        <td class="px-6 py-4">
-                            <div class="flex flex-wrap items-center justify-end gap-2">
-                                <x-button variant="secondary" size="sm" :href="route('requerimientos.show', $requerimiento)">
-                                    Ver
-                                </x-button>
-
-                                @if ($firmado)
-                                    <x-badge variant="success">Aprobado</x-badge>
-                                @else
-                                    <x-button variant="secondary" size="sm" :href="route('requerimientos.edit', $requerimiento)">
-                                        Editar
+                        <td class="whitespace-nowrap px-6 py-4">
+                            {{-- Main actions on one row, aligned to the left; signing goes below to save width. --}}
+                            <div class="flex flex-col items-start gap-2">
+                                <div class="flex flex-nowrap items-center justify-start gap-2">
+                                    <x-button variant="secondary" size="sm" :href="route('requerimientos.show', $requerimiento)">
+                                        Ver
                                     </x-button>
 
-                                    @if (auth()->user()?->esAdmin())
-                                    <x-confirm-modal
-                                        title="Eliminar requerimiento"
-                                        description="¿Eliminar este requerimiento? Esta acción no se puede deshacer."
-                                        confirm-label="Eliminar"
-                                        variant="danger"
-                                        :action="route('requerimientos.destroy', $requerimiento)"
-                                        method="DELETE"
-                                        trigger-size="sm"
-                                    >
-                                        Eliminar
-                                    </x-confirm-modal>
-                                    @endif
+                                    @unless ($firmado)
+                                        <x-button variant="secondary" size="sm" :href="route('requerimientos.edit', $requerimiento)">
+                                            Editar
+                                        </x-button>
 
+                                        @if (auth()->user()?->esAdmin())
+                                            <x-confirm-modal
+                                                title="Eliminar requerimiento"
+                                                description="¿Eliminar este requerimiento? Esta acción no se puede deshacer."
+                                                confirm-label="Eliminar"
+                                                variant="danger"
+                                                :action="route('requerimientos.destroy', $requerimiento)"
+                                                method="DELETE"
+                                                trigger-size="sm"
+                                            >
+                                                Eliminar
+                                            </x-confirm-modal>
+                                        @endif
+                                    @endunless
+                                </div>
+
+                                @unless ($firmado)
                                     @include('requerimientos.partials.signature-modal', [
                                         'requerimiento' => $requerimiento,
                                         'modalKey' => 'index',
                                         'origen' => 'index',
                                         'triggerSize' => 'sm',
                                     ])
-                                @endif
+                                @endunless
                             </div>
                         </td>
                     </tr>
@@ -136,5 +232,6 @@
                 </div>
             @endif
         @endif
+        </div>
     </div>
 </x-admin-layout>

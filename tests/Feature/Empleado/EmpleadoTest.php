@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Empleado;
 
+use App\Models\CandidatoExterno;
 use App\Models\Empleado;
 use App\Models\Persona;
 use App\Models\Rol;
@@ -40,12 +41,20 @@ class EmpleadoTest extends TestCase
             'activo' => false,
         ]);
 
+        // The directory opens on active employees.
         $this->get(route('empleados.index'))
+            ->assertOk()
+            ->assertSee('Ana Pérez')
+            ->assertDontSee('Luis Gómez')
+            ->assertDontSee('Limpiar filtros');
+
+        $this->get(route('empleados.index', ['estado' => 'todos']))
             ->assertOk()
             ->assertSee('Ana Pérez')
             ->assertSee('Luis Gómez')
             ->assertSee('Reclutador')
-            ->assertSee('Analista');
+            ->assertSee('Analista')
+            ->assertSee('Limpiar filtros');
 
         $this->get(route('empleados.index', ['estado' => 'activo']))
             ->assertOk()
@@ -335,6 +344,96 @@ class EmpleadoTest extends TestCase
      * @param  array<string, mixed>  $personaAtributos
      * @param  array<string, mixed>  $empleadoAtributos
      */
+    public function test_index_can_be_searched_by_names_and_surnames(): void
+    {
+        $rol = Rol::create(['nombre_rol' => 'Analista']);
+        $this->crearEmpleado($rol, ['nombres' => 'Ana María', 'apellidos' => 'Pérez Soto']);
+        $this->crearEmpleado($rol, ['nombres' => 'Luis', 'apellidos' => 'Gómez Pérez']);
+        $this->crearEmpleado($rol, ['nombres' => 'Carla', 'apellidos' => 'Ríos']);
+
+        $this->get(route('empleados.index', ['q' => 'pérez']))
+            ->assertOk()
+            ->assertSee('Ana María Pérez Soto')
+            ->assertSee('Luis Gómez Pérez')
+            ->assertDontSee('Carla Ríos')
+            ->assertSee('x-data="filtrosDinamicos"', false)
+            ->assertSee('data-dinamico="resultados"', false)
+            ->assertDontSee('>Buscar</button>', false);
+
+        $this->get(route('empleados.index', ['q' => 'ana soto']))
+            ->assertSee('Ana María Pérez Soto')
+            ->assertDontSee('Luis Gómez Pérez');
+    }
+
+    public function test_incomplete_employees_are_counted_flagged_and_filterable(): void
+    {
+        $rol = Rol::create(['nombre_rol' => 'Colaborador']);
+        $completo = $this->crearEmpleado($rol, ['nombres' => 'Ana', 'apellidos' => 'Completa']);
+        $sinContacto = $this->crearEmpleado($rol, ['nombres' => 'Avelino', 'apellidos' => 'Linkedin', 'celular' => null, 'correo' => null, 'habilidades' => null]);
+        $this->crearEmpleado($rol, ['nombres' => 'Carlos', 'apellidos' => 'Prefijo', 'celular' => '+51987654321']);
+        $this->crearEmpleado($rol, ['nombres' => 'Inés', 'apellidos' => 'Inactiva', 'correo' => null], ['activo' => false]);
+
+        // Hired from LinkedIn.
+        CandidatoExterno::create(['nombres' => 'Avelino', 'fk_persona_contratada' => $sinContacto->fk_persona, 'contratado_at' => now()]);
+
+        $html = $this->get(route('empleados.index'))
+            ->assertOk()
+            ->assertSee('2 empleados tienen datos incompletos.')
+            ->assertSee('Ver incompletos')
+            ->assertSee('Contratado desde CV/LinkedIn')
+            ->assertSee('Faltan: Celular (9 dígitos), Correo, Habilidades técnicas, Habilidades blandas', false)
+            ->assertSee('Completar')
+            ->getContent();
+
+        $this->assertSame(2, substr_count($html, 'data-empleado-incompleto'));
+
+        $this->get(route('empleados.index', ['incompletos' => 1]))
+            ->assertSee('Avelino Linkedin')
+            ->assertSee('Carlos Prefijo')
+            ->assertDontSee('Ana Completa')
+            ->assertSee('Ver todos');
+
+        $this->get(route('empleados.show', $sinContacto))
+            ->assertSee('Registro incompleto.')
+            ->assertSee('Completar datos');
+
+        $this->get(route('empleados.show', $completo))
+            ->assertDontSee('Registro incompleto.');
+    }
+
+    public function test_all_employee_fields_are_mandatory(): void
+    {
+        $rol = Rol::create(['nombre_rol' => 'Colaborador']);
+        $empleado = $this->crearEmpleado($rol, ['correo' => null, 'habilidades' => null]);
+
+        $this->put(route('empleados.update', $empleado), [
+            'nombres' => 'desconocido',
+            'apellidos' => 'Pérez',
+            'celular' => '987654321',
+            'correo' => '',
+            'fk_rol' => $rol->id,
+            'habilidades_tecnicas' => '[]',
+            'habilidades_blandas' => '[]',
+        ])->assertSessionHasErrors([
+            'nombres' => 'Ingresa los nombres reales del empleado.',
+            'correo' => 'El correo es obligatorio.',
+            'habilidades_tecnicas' => 'Registra al menos una habilidad técnica.',
+            'habilidades_blandas' => 'Registra al menos una habilidad blanda.',
+        ]);
+
+        $this->put(route('empleados.update', $empleado), [
+            'nombres' => 'Ana',
+            'apellidos' => 'Pérez',
+            'celular' => '987654321',
+            'correo' => 'ana@gmail.com',
+            'fk_rol' => $rol->id,
+            'habilidades_tecnicas' => '["PHP"]',
+            'habilidades_blandas' => '["Liderazgo"]',
+        ])->assertSessionHasNoErrors();
+
+        $this->assertTrue($empleado->fresh()->persona->estaCompleta());
+    }
+
     private function crearEmpleado(Rol $rol, array $personaAtributos = [], array $empleadoAtributos = []): Empleado
     {
         $persona = Persona::create(array_merge([

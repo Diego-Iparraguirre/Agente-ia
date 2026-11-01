@@ -4,6 +4,7 @@ namespace Tests\Feature\Postulacion;
 
 use App\Jobs\Postulacion\EscanearLinkedinJob;
 use App\Models\ActaContratacion;
+use App\Models\CandidatoExterno;
 use App\Models\Departamento;
 use App\Models\Empleado;
 use App\Models\EscaneoLinkedin;
@@ -140,15 +141,15 @@ class PostulacionTest extends TestCase
         $segunda = $this->crearPostulacion($requerimiento, OrigenCandidato::LINKEDIN, Postulacion::ESTADO_EVALUADO, ['nombres' => 'Candidata']);
         $tercera = $this->crearPostulacion($requerimiento, OrigenCandidato::LINKEDIN, Postulacion::ESTADO_EVALUADO, ['nombres' => 'Candidato Extra']);
 
-        $this->post(route('postulaciones.contratar', $primera))->assertRedirect();
+        $this->post(route('postulaciones.contratar', $primera), ['fk_rol' => $this->rol->id])->assertRedirect();
         $this->assertSame(Postulacion::ESTADO_CONTRATADO, $primera->fresh()->estado);
         $this->assertSame('firmado', $requerimiento->fresh()->estado);
 
-        $this->post(route('postulaciones.contratar', $segunda))->assertRedirect();
+        $this->post(route('postulaciones.contratar', $segunda), ['fk_rol' => $this->rol->id])->assertRedirect();
         $this->assertSame(Postulacion::ESTADO_CONTRATADO, $segunda->fresh()->estado);
         $this->assertSame('completo', $requerimiento->fresh()->estado);
 
-        $this->post(route('postulaciones.contratar', $tercera))
+        $this->post(route('postulaciones.contratar', $tercera), ['fk_rol' => $this->rol->id])
             ->assertRedirect()
             ->assertSessionHas('warning', 'El requerimiento ya cubrió todas sus vacantes. El proceso de postulación está cerrado.');
         $this->assertSame(Postulacion::ESTADO_EVALUADO, $tercera->fresh()->estado);
@@ -258,12 +259,12 @@ class PostulacionTest extends TestCase
 
         $this->assertSame(OrigenCandidato::CV, $postulacion->origen->nombre_origen);
         $this->assertSame(Postulacion::ESTADO_INICIAL, $postulacion->estado);
-        $this->assertSame('María', $postulacion->persona->nombres);
-        $this->assertSame('López', $postulacion->persona->apellidos);
-        $this->assertSame('987654321', $postulacion->persona->celular);
-        $this->assertSame('maria@example.com', $postulacion->persona->correo);
-        $this->assertSame(['PHP', 'Laravel'], $postulacion->persona->habilidadesTecnicas());
-        $this->assertSame(['Comunicación'], $postulacion->persona->habilidadesBlandas());
+        $this->assertSame('María', $postulacion->postulante()->nombres);
+        $this->assertSame('López', $postulacion->postulante()->apellidos);
+        $this->assertSame('987654321', $postulacion->postulante()->celular);
+        $this->assertSame('maria@example.com', $postulacion->postulante()->correo);
+        $this->assertSame(['PHP', 'Laravel'], $postulacion->postulante()->habilidadesTecnicas());
+        $this->assertSame(['Comunicación'], $postulacion->postulante()->habilidadesBlandas());
         $this->assertSame(now()->toDateString(), $postulacion->fec_postulacion->toDateString());
         Storage::disk('local')->assertExists($postulacion->doc_solicitud);
         Storage::disk('public')->assertMissing($postulacion->doc_solicitud);
@@ -292,12 +293,12 @@ class PostulacionTest extends TestCase
 
         $postulacion = Postulacion::query()->with('persona')->firstOrFail();
 
-        $this->assertSame('Lucía', $postulacion->persona->nombres);
-        $this->assertSame('Ramírez', $postulacion->persona->apellidos);
-        $this->assertSame('912345678', $postulacion->persona->celular);
-        $this->assertSame('lucia@example.com', $postulacion->persona->correo);
-        $this->assertSame(['PHP', 'Laravel'], $postulacion->persona->habilidadesTecnicas());
-        $this->assertSame(['Comunicación'], $postulacion->persona->habilidadesBlandas());
+        $this->assertSame('Lucía', $postulacion->postulante()->nombres);
+        $this->assertSame('Ramírez', $postulacion->postulante()->apellidos);
+        $this->assertSame('912345678', $postulacion->postulante()->celular);
+        $this->assertSame('lucia@example.com', $postulacion->postulante()->correo);
+        $this->assertSame(['PHP', 'Laravel'], $postulacion->postulante()->habilidadesTecnicas());
+        $this->assertSame(['Comunicación'], $postulacion->postulante()->habilidadesBlandas());
 
         Http::assertSent(function (ClientRequest $request) use ($requerimiento): bool {
             if ($request->url() !== 'https://n8n.test/webhook/extraer-cv' || ! $request->isMultipart()) {
@@ -349,7 +350,7 @@ class PostulacionTest extends TestCase
             ->assertSee('María López')
             ->assertDontSee('Habilidades extraídas')
             ->assertSee('Ver perfil')
-            ->assertSee('/empleados/persona/'.$postulacion->fk_persona, false)
+            ->assertSee('/postulaciones/candidatos-externos/'.$postulacion->fk_candidato, false)
             ->assertSee('from=postulaciones', false)
             ->assertSee('requerimiento='.$requerimiento->id, false);
     }
@@ -380,9 +381,9 @@ class PostulacionTest extends TestCase
         $postulacion = Postulacion::query()->with(['persona', 'origen'])->firstOrFail();
 
         $this->assertSame(OrigenCandidato::LINKEDIN, $postulacion->origen->nombre_origen);
-        $this->assertSame('Pedro', $postulacion->persona->nombres);
+        $this->assertSame('Pedro', $postulacion->postulante()->nombres);
         $this->assertSame('https://www.linkedin.com/in/pedro-soto', $postulacion->enlace_perfil);
-        $this->assertSame(['PHP'], $postulacion->persona->habilidadesTecnicas());
+        $this->assertSame(['PHP'], $postulacion->postulante()->habilidadesTecnicas());
 
         Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'https://n8n.test/webhook/linkedin'
             && $request['titulo'] === $requerimiento->titulo
@@ -392,7 +393,7 @@ class PostulacionTest extends TestCase
             ->assertOk()
             ->assertSee('Pedro Soto')
             ->assertSee('Ver perfil')
-            ->assertSee('/empleados/persona/'.$postulacion->fk_persona, false)
+            ->assertSee('/postulaciones/candidatos-externos/'.$postulacion->fk_candidato, false)
             ->assertSee('from=postulaciones', false)
             ->assertSee('requerimiento='.$requerimiento->id, false);
     }
@@ -430,7 +431,14 @@ class PostulacionTest extends TestCase
         $completo = $this->crearRequerimiento(['titulo' => 'Puesto Completo', 'estado' => 'completo']);
         $pendiente = $this->crearRequerimiento(['titulo' => 'Puesto Pendiente', 'estado' => 'pendiente']);
 
+        // The directory opens on signed requirements.
         $this->get(route('postulaciones.index'))
+            ->assertOk()
+            ->assertSee($firmado->titulo)
+            ->assertDontSee($completo->titulo)
+            ->assertDontSee($pendiente->titulo);
+
+        $this->get(route('postulaciones.index', ['estado' => 'todos']))
             ->assertOk()
             ->assertSee($firmado->titulo)
             ->assertSee($completo->titulo)
@@ -446,6 +454,28 @@ class PostulacionTest extends TestCase
             ->assertOk()
             ->assertSee($completo->titulo)
             ->assertDontSee($firmado->titulo);
+    }
+
+    public function test_requirements_directory_can_be_searched_by_title(): void
+    {
+        $this->crearRequerimiento(['titulo' => 'Desarrollador Backend', 'estado' => 'firmado']);
+        $this->crearRequerimiento(['titulo' => 'Analista de Datos', 'estado' => 'firmado']);
+        $this->crearRequerimiento(['titulo' => 'Desarrollador Mobile', 'estado' => 'completo']);
+
+        $this->get(route('postulaciones.index', ['q' => 'desarrollador']))
+            ->assertOk()
+            ->assertSee('Desarrollador Backend')
+            ->assertDontSee('Analista de Datos')
+            ->assertDontSee('Desarrollador Mobile')
+            ->assertSee('data-dinamico="resultados"', false)
+            ->assertSee('estado=completo&amp;q=desarrollador', false);
+
+        $this->get(route('postulaciones.index', ['q' => 'desarrollador', 'estado' => 'todos']))
+            ->assertSee('Desarrollador Backend')
+            ->assertSee('Desarrollador Mobile');
+
+        $this->get(route('postulaciones.index', ['q' => 'inexistente']))
+            ->assertSee('Sin requerimientos para la búsqueda');
     }
 
     public function test_linkedin_scan_accepts_the_n8n_agent_variant_payload(): void
@@ -484,10 +514,10 @@ class PostulacionTest extends TestCase
         foreach ($esperados as $enlace => [$nombres, $apellidos]) {
             $postulacion = Postulacion::query()->with('persona')->where('enlace_perfil', $enlace)->firstOrFail();
 
-            $this->assertSame($nombres, $postulacion->persona->nombres);
-            $this->assertSame($apellidos, $postulacion->persona->apellidos);
-            $this->assertNull($postulacion->persona->correo);
-            $this->assertNull($postulacion->persona->celular);
+            $this->assertSame($nombres, $postulacion->postulante()->nombres);
+            $this->assertSame($apellidos, $postulacion->postulante()->apellidos);
+            $this->assertNull($postulacion->postulante()->correo);
+            $this->assertNull($postulacion->postulante()->celular);
         }
 
         // Scanning again with the same profiles does not duplicate them thanks to linkedin_url.
@@ -690,6 +720,92 @@ class PostulacionTest extends TestCase
         );
     }
 
+    public function test_pipeline_tables_share_columns_order_hired_first_and_hide_state_badges(): void
+    {
+        $requerimiento = $this->crearRequerimiento(['cantidad_vacantes' => 3]);
+
+        // CV: one hired with a low match and one initial with a full match.
+        $cvContratado = $this->crearPostulacion($requerimiento, OrigenCandidato::CV, Postulacion::ESTADO_CONTRATADO, [
+            'nombres' => 'Carla', 'apellidos' => 'Contratada', 'correo' => 'carla@example.com',
+            'habilidades' => ['tecnicas' => ['Java'], 'blandas' => []],
+        ]);
+        $cvContratado->update(['doc_solicitud' => 'curriculums/carla.pdf']);
+        $this->crearPostulacion($requerimiento, OrigenCandidato::CV, Postulacion::ESTADO_INICIAL, [
+            'nombres' => 'Iván', 'apellidos' => 'Inicial', 'correo' => 'ivan@example.com',
+            'habilidades' => ['tecnicas' => ['php', 'Laravel'], 'blandas' => []],
+        ]);
+
+        // LinkedIn: skills match is shown even without soft skills.
+        $linkedinEvaluado = $this->crearPostulacion($requerimiento, OrigenCandidato::LINKEDIN, Postulacion::ESTADO_EVALUADO, [
+            'nombres' => 'Lucía', 'apellidos' => 'Linkedin', 'correo' => 'lucia@example.com',
+            'habilidades' => ['tecnicas' => ['Laravel'], 'blandas' => []],
+        ]);
+        $linkedinEvaluado->update(['enlace_perfil' => 'https://pe.linkedin.com/in/lucia']);
+
+        // Internos: a hired employee goes first even with 0% match.
+        $empleadoContratado = $this->crearEmpleado(['nombres' => 'Zoe', 'apellidos' => 'Interna', 'correo' => 'zoe@example.com'], ['Go']);
+        Postulacion::create([
+            'fk_persona' => $empleadoContratado->fk_persona,
+            'fk_requerimiento' => $requerimiento->id,
+            'fk_origen' => OrigenCandidato::idPorNombre(OrigenCandidato::INTERNO),
+            'estado' => Postulacion::ESTADO_CONTRATADO,
+        ]);
+        $this->crearEmpleado(['nombres' => 'Abel', 'apellidos' => 'Experto', 'correo' => 'abel@example.com'], ['PHP', 'Laravel']);
+
+        $html = $this->get(route('postulaciones.show', $requerimiento))->assertOk()->getContent();
+
+        // Hired rows are highlighted and listed first in their tables.
+        $this->assertSame(2, substr_count($html, 'data-contratado'));
+        $this->assertLessThan(strpos($html, 'Iván Inicial'), strpos($html, 'Carla Contratada'));
+        $this->assertLessThan(strpos($html, 'Abel Experto'), strpos($html, 'Zoe Interna'));
+        $this->assertStringContainsString('Contratado para este requerimiento', $html);
+
+        // Same columns and match info in every tab, without the "Coincide en" detail.
+        $this->assertStringNotContainsString('Coincide en', $html);
+        $this->assertStringNotContainsString('En evaluación', $html);
+        $this->assertStringContainsString('2 de 2 habilidades', $html);
+        $this->assertStringContainsString('Ver CV', $html);
+        $this->assertStringContainsString('Abrir LinkedIn', $html);
+        $this->assertStringNotContainsString('>Documento<', $html);
+
+        // The LinkedIn table (as refreshed after a scan) has no state badges next to the buttons.
+        EscaneoLinkedin::create(['fk_requerimiento' => $requerimiento->id, 'estado' => EscaneoLinkedin::COMPLETADO]);
+        $tabla = $this->getJson(route('postulaciones.linkedin.estado', $requerimiento))->json('tabla');
+
+        // LinkedIn does not show the skills match column.
+        $this->assertStringContainsString('Lucía Linkedin', $tabla);
+        $this->assertStringNotContainsString('50%', $tabla);
+        $this->assertStringNotContainsString('habilidades', $tabla);
+        $this->assertStringNotContainsString('>Coincidencia<', preg_replace('/\s+/', '', $tabla));
+        $this->assertStringContainsString('Degradar', $tabla);
+        $this->assertStringNotContainsString('Evaluado', $tabla);
+        $this->assertStringNotContainsString('Inicial', $tabla);
+    }
+
+    public function test_profile_opened_from_the_pipeline_highlights_matching_skills(): void
+    {
+        $requerimiento = $this->crearRequerimiento();
+        $postulacion = $this->crearPostulacion($requerimiento, OrigenCandidato::LINKEDIN, Postulacion::ESTADO_INICIAL, [
+            'habilidades' => ['tecnicas' => ['php', 'Docker', 'Vue'], 'blandas' => []],
+        ]);
+
+        $html = $this->get(route('postulaciones.candidato.show', [
+            'candidato' => $postulacion->fk_candidato,
+            'from' => 'postulaciones',
+            'requerimiento' => $requerimiento->id,
+        ]))->assertOk()->getContent();
+
+        $this->assertStringContainsString('data-coincidencia-requerimiento', $html);
+        $this->assertSame(1, substr_count($html, 'data-habilidad-coincide'));
+        $this->assertSame(2, substr_count($html, 'data-habilidad-no-coincide'));
+        $this->assertStringContainsString('1 de 2', $html);
+
+        $this->get(route('postulaciones.candidato.show', $postulacion->fk_candidato))
+            ->assertOk()
+            ->assertDontSee('data-coincidencia-requerimiento', false)
+            ->assertDontSee('data-habilidad-no-coincide', false);
+    }
+
     public function test_legacy_cv_stored_on_the_public_disk_can_still_be_downloaded(): void
     {
         $requerimiento = $this->crearRequerimiento();
@@ -713,7 +829,7 @@ class PostulacionTest extends TestCase
         $origen = route('postulaciones.show', $requerimiento);
 
         $peticiones = [
-            fn () => $this->from($origen)->post(route('postulaciones.contratar', $evaluada)),
+            fn () => $this->from($origen)->post(route('postulaciones.contratar', $evaluada), ['fk_rol' => $this->rol->id]),
             fn () => $this->from($origen)->post(route('postulaciones.cambiarEstado', $evaluada)),
             fn () => $this->from($origen)->post(route('postulaciones.internos.avanzar', [$requerimiento, $interno])),
             fn () => $this->from($origen)->post(route('postulaciones.cv.store', $requerimiento), [
@@ -763,6 +879,36 @@ class PostulacionTest extends TestCase
             ->assertOk()
             ->assertDontSee('Las acciones de postulación están deshabilitadas.')
             ->assertSee('Iniciar escaneo');
+    }
+
+    public function test_closing_act_modal_downloads_in_the_background_and_reports_errors_as_json(): void
+    {
+        $requerimiento = $this->crearRequerimiento(['estado' => 'completo', 'cantidad_vacantes' => 1]);
+        $this->crearPostulacion($requerimiento, OrigenCandidato::CV, Postulacion::ESTADO_CONTRATADO);
+
+        $this->actingAs(User::factory()->admin()->create());
+
+        // The act modal submits in the background so it can close after the download.
+        $this->get(route('postulaciones.show', $requerimiento))
+            ->assertOk()
+            ->assertSee('enviarDescarga($el)', false)
+            ->assertSee('data-etiqueta-acta', false);
+
+        // A wrong password returns JSON errors that stay inside the modal.
+        $this->postJson(route('postulaciones.acta', $requerimiento), ['password' => 'incorrecta'])
+            ->assertStatus(422)
+            ->assertJsonPath('errors.password.0', 'Contraseña incorrecta');
+
+        $this->assertDatabaseCount('acta_contratacion', 0);
+
+        // The right password returns the PDF to download.
+        $this->post(route('postulaciones.acta', $requerimiento), ['password' => 'password'], [
+            'Accept' => 'application/json',
+            'X-Requested-With' => 'XMLHttpRequest',
+        ])
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf')
+            ->assertDownload('acta_requerimiento_'.$requerimiento->id.'.pdf');
     }
 
     public function test_only_admins_can_issue_the_closing_act(): void
@@ -868,7 +1014,7 @@ class PostulacionTest extends TestCase
         string $estado,
         array $personaAtributos = []
     ): Postulacion {
-        $persona = Persona::create(array_merge([
+        $datos = array_merge([
             'nombres' => 'Candidato',
             'apellidos' => 'Externo',
             'celular' => '988888888',
@@ -877,10 +1023,15 @@ class PostulacionTest extends TestCase
                 'tecnicas' => ['PHP'],
                 'blandas' => ['Comunicación'],
             ],
-        ], $personaAtributos));
+        ], $personaAtributos);
+
+        // External applicants (CV / LinkedIn) are stored as candidates, internal ones as people.
+        $esExterno = $origen !== OrigenCandidato::INTERNO;
+        $postulante = $esExterno ? CandidatoExterno::create($datos) : Persona::create($datos);
 
         return Postulacion::create([
-            'fk_persona' => $persona->id,
+            'fk_persona' => $esExterno ? null : $postulante->id,
+            'fk_candidato' => $esExterno ? $postulante->id : null,
             'fk_requerimiento' => $requerimiento->id,
             'fk_origen' => OrigenCandidato::idPorNombre($origen),
             'fec_postulacion' => now()->toDateString(),

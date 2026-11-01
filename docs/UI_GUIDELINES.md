@@ -80,7 +80,7 @@ Todas las vistas administrativas heredan el fondo blanco puro (`bg-white`) del `
 2. **`x-card`**: Contenedor estándar blanco con borde suave (`bg-white border border-stone-200 rounded-xl p-6 shadow-sm`).
 3. **`x-button`**: Botón parametrizable mediante `variant` (`primary`, `secondary`, `success`, `danger`).
 4. **`x-badge`**: Etiqueta para estados con variantes semánticas (`pending`, `success`, `info`, `danger`).
-5. **`x-table`**: Estructura base para tablas con las clases de cabecera y fila ya integradas.
+5. **`x-table`**: Estructura base para tablas con las clases de cabecera y fila ya integradas. Con la prop `flush` se renderiza sin borde redondeado, sin borde propio y sin sombra, para tablas incrustadas dentro de tarjetas o paneles (por ejemplo, las pestañas del pipeline). Para destacar una fila (por ejemplo, un candidato contratado) se usa fondo `!bg-emerald-50` y borde izquierdo `border-l-4 border-emerald-600` en la primera celda.
 6. **`x-confirm-modal`**: Modal de confirmación con formulario integrado para acciones `POST`, `PUT`, `PATCH`, `DELETE` o `GET`, con soporte para campos adicionales mediante el slot `body`.
 7. **`x-notification`**: Notificaciones flash institucionales para mensajes de éxito, error y advertencia. También admite avisos desde JavaScript con el evento `notificar` (`window.dispatchEvent(new CustomEvent('notificar', { detail: { tipo, mensaje } }))`).
 8. **`planes.partials.bloqueo-premium`** (parcial): estado bloqueado de funciones con agentes de IA en el plan gratuito. Variante completa (icono de candado, título, descripción, badge `Premium` y botón "Ver planes" solo para admin) y variante `compacto` para cabeceras de pestañas.
@@ -121,6 +121,7 @@ Para mantener la estética corporativa y no utilizar ventanas emergentes nativas
 | `trigger-variant` | Igual a `variant` | Variante visual del botón disparador. |
 | `trigger-size` | `md` | Tamaño del botón disparador: `sm` o `md`. |
 | `open` | `false` | Abre el modal al renderizar; útil para reabrir tras errores de validación. |
+| `descarga` | `false` | Envía el formulario con `fetch` y descarga el archivo devuelto. El modal se cierra solo cuando el servidor acepta la operación; los errores de validación (JSON 422) quedan disponibles como `errores.campo` dentro del slot `body`, y los generales se muestran en el modal. Al terminar emite el evento `descarga-completada` en `window`. |
 
 El slot `body` se renderiza dentro del `<form>` del modal, por lo que los campos adicionales se envían junto con la acción confirmada.
 
@@ -205,7 +206,15 @@ return redirect()
     ->with('success', 'Requerimiento aprobado y firmado digitalmente.');
 ```
 
-### C. Regla de Interacción
+### C. Filtros dinámicos (`filtrosDinamicos` + `x-busqueda`)
+- Los listados con búsqueda **no usan un botón "Buscar"**: filtran al escribir y al cambiar un select o una fecha.
+- **Formulario:** `<form method="GET" x-data="filtrosDinamicos" x-on:submit.prevent="actualizar()" x-on:change="actualizar()">`.
+- **Caja de texto:** componente `<x-busqueda :value="$q" placeholder="…" />`. Espera 350 ms después de la última tecla (debounce), muestra un indicador mientras carga y conserva el foco.
+- **Zonas que cambian:** se marcan con `data-dinamico="clave"`, por ejemplo `resultados`, `pills`, `resumen` o `aviso-incompletos`. El componente pide la misma URL con `fetch`, reemplaza esas zonas con las de la respuesta y actualiza la URL con `history.replaceState`. Si falla, navega normalmente.
+- **Sin JavaScript:** queda un botón dentro de `<noscript>`.
+- Las pills de estado siguen siendo enlaces y deben conservar los demás filtros (`q`, etc.).
+
+### D. Regla de Interacción
 - No usar `alert()` ni `confirm()` nativos del navegador en vistas administrativas.
 - Toda confirmación destructiva o irreversible debe resolverse con `x-confirm-modal`.
 - Las acciones que requieren reautenticación deben incluir un campo `password` en el slot `body` y validarse en el backend con `required|current_password`.

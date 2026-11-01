@@ -2,13 +2,19 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Casts\Attribute;
+use App\Models\Concerns\DatosDePostulante;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
+/**
+ * Master record of the organization's people (employees). External candidates
+ * live in `candidato_externo` and only get a `persona` when they are hired.
+ */
 class Persona extends Model
 {
+    use DatosDePostulante;
+
     protected $table = 'persona';
 
     protected $fillable = ['nombres', 'apellidos', 'celular', 'correo', 'habilidades'];
@@ -28,51 +34,34 @@ class Persona extends Model
     }
 
     /**
-     * Full name used across the recruitment pipeline.
+     * External candidate this person was hired from (CV / LinkedIn), if any.
      */
-    protected function nombreCompleto(): Attribute
+    public function candidatoOrigen(): HasOne
     {
-        return Attribute::get(function (): string {
-            $nombre = trim(($this->nombres ?? '').' '.($this->apellidos ?? ''));
-
-            return $nombre !== '' ? $nombre : 'Candidato sin nombre';
-        });
+        return $this->hasOne(CandidatoExterno::class, 'fk_persona_contratada');
     }
 
     /**
-     * Technical skills stored in the persona JSON profile.
+     * Required employee data that is missing or invalid (all of it is mandatory).
      *
      * @return list<string>
      */
-    public function habilidadesTecnicas(): array
+    public function camposFaltantes(): array
     {
-        return $this->normalizarLista(data_get($this->habilidades, 'tecnicas', []));
+        $sinDato = fn (?string $valor): bool => $valor === null || trim($valor) === '' || mb_strtolower(trim($valor)) === 'desconocido';
+
+        return array_keys(array_filter([
+            'Nombres' => $sinDato($this->nombres),
+            'Apellidos' => $sinDato($this->apellidos),
+            'Celular (9 dígitos)' => ! preg_match('/^[0-9]{9}$/', (string) $this->celular),
+            'Correo' => $sinDato($this->correo),
+            'Habilidades técnicas' => $this->habilidadesTecnicas() === [],
+            'Habilidades blandas' => $this->habilidadesBlandas() === [],
+        ]));
     }
 
-    /**
-     * Soft skills stored in the persona JSON profile.
-     *
-     * @return list<string>
-     */
-    public function habilidadesBlandas(): array
+    public function estaCompleta(): bool
     {
-        return $this->normalizarLista(data_get($this->habilidades, 'blandas', []));
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function normalizarLista(mixed $habilidades): array
-    {
-        if (! is_array($habilidades)) {
-            return [];
-        }
-
-        return collect($habilidades)
-            ->filter(fn (mixed $habilidad): bool => is_string($habilidad) && trim($habilidad) !== '')
-            ->map(fn (string $habilidad): string => trim($habilidad))
-            ->unique()
-            ->values()
-            ->all();
+        return $this->camposFaltantes() === [];
     }
 }

@@ -9,6 +9,9 @@
     'triggerVariant' => null,
     'triggerSize' => 'md',
     'open' => false,
+    // descarga: submit in the background, download the returned file and close the modal
+    // only after the server accepts it (validation errors stay inside the modal).
+    'descarga' => false,
 ])
 
 @php
@@ -35,9 +38,58 @@
 <div
     x-data="{
         open: @js($open),
+        enviando: false,
+        errores: {},
         close() {
             this.open = false;
+            this.errores = {};
             this.$nextTick(() => this.$refs.confirmForm?.reset());
+        },
+        async enviarDescarga(formulario) {
+            if (this.enviando) {
+                return;
+            }
+
+            this.enviando = true;
+            this.errores = {};
+
+            try {
+                const respuesta = await fetch(formulario.action, {
+                    method: 'POST',
+                    body: new FormData(formulario),
+                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                });
+
+                const tipo = respuesta.headers.get('Content-Type') ?? '';
+
+                if (! respuesta.ok || tipo.includes('application/json')) {
+                    const datos = tipo.includes('application/json') ? await respuesta.json() : {};
+                    this.errores = datos.errors
+                        ?? { general: [datos.message ?? 'No se pudo completar la operación.'] };
+
+                    return;
+                }
+
+                const disposicion = respuesta.headers.get('Content-Disposition') ?? '';
+                const nombre = (disposicion.match(/filename\*?=(?:UTF-8'')?\x22?([^\x22;]+)\x22?/i) ?? [])[1] ?? 'documento.pdf';
+                const url = URL.createObjectURL(await respuesta.blob());
+                const enlace = Object.assign(document.createElement('a'), { href: url, download: decodeURIComponent(nombre) });
+
+                document.body.appendChild(enlace);
+                enlace.click();
+                enlace.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+                this.close();
+                window.dispatchEvent(new CustomEvent('notificar', {
+                    detail: { tipo: 'success', mensaje: 'Documento validado y descargado correctamente.' },
+                }));
+                window.dispatchEvent(new CustomEvent('descarga-completada', { detail: { action: formulario.action } }));
+            } catch (error) {
+                this.errores = { general: ['No se pudo conectar con el servidor. Intenta nuevamente.'] };
+            } finally {
+                this.enviando = false;
+            }
         },
     }"
     x-on:keydown.escape.window="close()"
@@ -114,6 +166,7 @@
                     action="{{ $action }}"
                     class="mt-6"
                     x-ref="confirmForm"
+                    @if ($descarga) x-on:submit.prevent="enviarDescarga($el)" @endif
                 >
                     @if ($formMethod !== 'GET')
                         @csrf
@@ -129,14 +182,34 @@
                         </div>
                     @endif
 
+                    @if ($descarga)
+                        <p
+                            x-show="errores.general"
+                            x-text="errores.general?.[0]"
+                            class="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
+                            style="display: none;"
+                            role="alert"
+                        ></p>
+                    @endif
+
                     <div class="{{ $hasBody ? 'mt-6' : '' }} flex justify-end gap-3">
-                        <x-button type="button" variant="secondary" x-ref="cancelButton" x-on:click="open = false; $el.form?.reset()">
+                        <x-button type="button" variant="secondary" x-ref="cancelButton" x-on:click="close()">
                             {{ $cancelLabel }}
                         </x-button>
 
-                        <x-button type="submit" :variant="$confirmVariant">
-                            {{ $confirmLabel }}
-                        </x-button>
+                        @if ($descarga)
+                            <x-button type="submit" :variant="$confirmVariant" x-bind:disabled="enviando">
+                                <svg x-show="enviando" style="display: none;" class="h-4 w-4 animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+                                </svg>
+                                <span x-text="enviando ? 'Procesando…' : @js($confirmLabel)">{{ $confirmLabel }}</span>
+                            </x-button>
+                        @else
+                            <x-button type="submit" :variant="$confirmVariant">
+                                {{ $confirmLabel }}
+                            </x-button>
+                        @endif
                     </div>
                 </form>
             </div>

@@ -30,11 +30,20 @@
             </p>
         </header>
 
-        <div class="rounded-xl border border-stone-200 bg-white p-4 shadow-sm">
-            <nav class="flex flex-wrap items-center gap-2" aria-label="Filtrar requerimientos por estado">
+        <form
+            method="GET"
+            action="{{ route('postulaciones.index') }}"
+            class="flex flex-col gap-4 rounded-xl border border-stone-200 bg-white p-4 shadow-sm lg:flex-row lg:items-end lg:justify-between"
+            role="search"
+            x-data="filtrosDinamicos"
+            x-on:submit.prevent="actualizar()"
+        >
+            <input type="hidden" name="estado" value="{{ $estado }}">
+
+            <nav class="flex flex-wrap items-center gap-2" aria-label="Filtrar requerimientos por estado" data-dinamico="pills">
                 @foreach ($filtros as $valor => $etiqueta)
                     <a
-                        href="{{ route('postulaciones.index', ['estado' => $valor]) }}"
+                        href="{{ route('postulaciones.index', array_filter(['estado' => $valor, 'q' => $busqueda])) }}"
                         @class([
                             'inline-flex items-center rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors',
                             'bg-amber-900 text-white shadow-sm' => $estado === $valor,
@@ -45,8 +54,15 @@
                     </a>
                 @endforeach
             </nav>
-        </div>
 
+            <x-busqueda class="lg:w-80" :value="$busqueda" placeholder="Nombre del requerimiento" />
+
+            <noscript>
+                <x-button type="submit" variant="primary" size="sm">Filtrar</x-button>
+            </noscript>
+        </form>
+
+        <div data-dinamico="resultados" class="space-y-6">
         @if ($requerimientos->isEmpty())
             <x-card>
                 <div class="flex flex-col items-center justify-center px-6 py-12 text-center">
@@ -57,12 +73,18 @@
                     </span>
 
                     <h2 class="mt-4 text-lg font-semibold text-stone-900">
-                        {{ $estado === 'todos' ? 'Aún no hay requerimientos' : 'Sin requerimientos en este estado' }}
+                        {{ $busqueda !== '' ? 'Sin requerimientos para la búsqueda' : match ($estado) {
+                            'todos' => 'Aún no hay requerimientos',
+                            'firmado' => 'No hay requerimientos firmados',
+                            default => 'Sin requerimientos en este estado',
+                        } }}
                     </h2>
                     <p class="mt-1 max-w-md text-sm text-stone-500">
-                        {{ $estado === 'todos'
-                            ? 'Crea y firma un requerimiento para comenzar a recibir postulaciones.'
-                            : 'Prueba con otro filtro para ver los procesos disponibles.' }}
+                        {{ $busqueda !== '' ? 'Prueba con otro nombre o cambia el filtro de estado.' : match ($estado) {
+                            'todos' => 'Crea y firma un requerimiento para comenzar a recibir postulaciones.',
+                            'firmado' => 'Firma un requerimiento para abrir su proceso de postulación, o revisa los completos en el filtro correspondiente.',
+                            default => 'Prueba con otro filtro para ver los procesos disponibles.',
+                        } }}
                     </p>
 
                     <x-button variant="primary" class="mt-6" :href="route('requerimientos.index')">
@@ -170,5 +192,6 @@
                 </div>
             @endif
         @endif
+        </div>
     </div>
 </x-admin-layout>

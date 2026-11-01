@@ -9,6 +9,9 @@ Route::get('/postulaciones', [PostulacionController::class, 'index'])
 Route::get('/postulaciones/{requerimiento}', [PostulacionController::class, 'show'])
     ->name('postulaciones.show');
 
+Route::get('/postulaciones/candidatos-externos/{candidato}', [PostulacionController::class, 'verCandidato'])
+    ->name('postulaciones.candidato.show');
+
 Route::get('/postulaciones/{requerimiento}/evaluados', [PostulacionController::class, 'evaluados'])
     ->name('postulaciones.evaluados');
 

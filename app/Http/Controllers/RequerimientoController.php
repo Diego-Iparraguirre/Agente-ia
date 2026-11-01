@@ -11,6 +11,7 @@ use App\Models\FirmaRequerimiento;
 use App\Models\Modalidad;
 use App\Models\Requerimiento;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -37,14 +38,64 @@ class RequerimientoController extends Controller
     /**
      * Display the requirements listing.
      */
-    public function index(): View
+    public function index(Request $request): View
     {
+        $filtros = $this->filtrosListado($request);
+
         $requerimientos = Requerimiento::query()
             ->with(['departamento', 'modalidad', 'empleado.persona', 'firmas'])
-            ->orderByDesc('id')
-            ->paginate(10);
+            ->when($filtros['q'] !== '', function (Builder $query) use ($filtros): void {
+                // Every word must appear in the title or in the recruiter's names / surnames.
+                foreach (preg_split('/\s+/u', $filtros['q']) ?: [] as $palabra) {
+                    $patron = '%'.addcslashes($palabra, '%_\\').'%';
 
-        return view('requerimientos.index', compact('requerimientos'));
+                    $query->where(fn (Builder $q) => $q
+                        ->where('titulo', 'like', $patron)
+                        ->orWhereHas('empleado.persona', fn (Builder $persona) => $persona
+                            ->where('nombres', 'like', $patron)
+                            ->orWhere('apellidos', 'like', $patron)));
+                }
+            })
+            ->when($filtros['estado'] !== 'todos', fn (Builder $query) => $query->where('estado', $filtros['estado']))
+            ->when($filtros['departamento'] !== null, fn (Builder $query) => $query->where('fk_departamento', $filtros['departamento']))
+            ->when($filtros['desde'] !== null, fn (Builder $query) => $query->whereDate('fecha_limite', '>=', $filtros['desde']))
+            ->when($filtros['hasta'] !== null, fn (Builder $query) => $query->whereDate('fecha_limite', '<=', $filtros['hasta']))
+            ->orderByDesc('id')
+            ->paginate(10)
+            ->withQueryString();
+
+        return view('requerimientos.index', [
+            'requerimientos' => $requerimientos,
+            'filtros' => $filtros,
+            'departamentos' => Departamento::query()->orderBy('nombre_departamento')->get(),
+            'hayFiltros' => $filtros['q'] !== ''
+                || $filtros['estado'] !== 'todos'
+                || $filtros['departamento'] !== null
+                || $filtros['desde'] !== null
+                || $filtros['hasta'] !== null,
+        ]);
+    }
+
+    /**
+     * Sanitized, cumulative filters of the requirements listing.
+     *
+     * @return array{q: string, estado: string, departamento: ?int, desde: ?string, hasta: ?string}
+     */
+    private function filtrosListado(Request $request): array
+    {
+        $estado = (string) $request->query('estado', 'todos');
+        $departamento = (int) $request->query('departamento');
+        $fecha = fn (string $clave): ?string => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $request->query($clave))
+            ? (string) $request->query($clave)
+            : null;
+
+        return [
+            'q' => mb_substr(trim((string) $request->query('q')), 0, 100),
+            'estado' => in_array($estado, ['todos', 'pendiente', 'firmado', 'completo'], true) ? $estado : 'todos',
+            'departamento' => $departamento > 0 ? $departamento : null,
+            'desde' => $fecha('desde'),
+            'hasta' => $fecha('hasta'),
+        ];
     }
 
     /**

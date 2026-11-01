@@ -473,11 +473,11 @@
             @foreach ($contratados as $indice => $postulacion)
                 <tr>
                     <td class="index-cell">{{ $indice + 1 }}</td>
-                    <td>{{ $postulacion->persona?->nombre_completo ?? 'Candidato sin nombre' }}</td>
+                    <td>{{ $postulacion->postulante()?->nombre_completo ?? 'Candidato sin nombre' }}</td>
                     <td>
-                        {{ $postulacion->persona?->celular ?: 'Sin celular' }}
-                        @if ($postulacion->persona?->correo)
-                            · {{ $postulacion->persona->correo }}
+                        {{ $postulacion->postulante()?->celular ?: 'Sin celular' }}
+                        @if ($postulacion->postulante()?->correo)
+                            · {{ $postulacion->postulante()->correo }}
                         @endif
                     </td>
                     <td>{{ $postulacion->origen?->nombre_origen ?? '—' }}</td>
