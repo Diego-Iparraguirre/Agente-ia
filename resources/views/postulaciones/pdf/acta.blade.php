@@ -15,7 +15,7 @@
 <head>
     <meta charset="utf-8">
     <title>{{ $codigo }} · Acta de contratación</title>
-    <meta name="author" content="{{ $firmante?->name ?? 'Agente · Gestión de personal' }}">
+    <meta name="author" content="{{ $firmante?->name ?? config('app.name').' · Gestión de personal' }}">
     <meta name="description" content="Acta oficial de cierre de contratación del requerimiento {{ $codigo }} con certificación SHA-256.">
     <meta name="sha256" content="{{ $acta->hash }}">
     <meta name="dcterms.created" content="{{ $fechaEmision?->toIso8601String() }}">
@@ -398,10 +398,10 @@
                     <table class="brand-table">
                         <tr>
                             <td style="width: 46px;">
-                                <div class="brand-mark">A</div>
+                                <div class="brand-mark">{{ mb_strtoupper(mb_substr(config('app.name'), 0, 1)) }}</div>
                             </td>
                             <td>
-                                <div class="brand-name">Agente</div>
+                                <div class="brand-name">{{ config('app.name') }}</div>
                                 <div class="brand-sub">Gestión de personal</div>
                             </td>
                         </tr>

@@ -44,6 +44,8 @@ El módulo de Empleados sigue el estándar completo: requests en `app/Http/Reque
 
 ### Módulos y capacidades implementadas
 
+- **Página de inicio pública** (`/`, `InicioController`): marca "Dinamite Team" (`APP_NAME`); funciones principales; verificación pública de documentos por código (`GET /verificar-documento?codigo=`, que redirige a la verificación del requerimiento o del acta); planes con precios reales; botones Iniciar sesión / Registrarse (o "Ir al panel" con la sesión iniciada). La aplicación está en español (`APP_LOCALE=es`, `lang/es/`).
+
 - **Autenticación y control de acceso base:** Laravel Breeze con login, registro, recuperación de contraseña, verificación de correo y perfil de usuario. La tabla `users` incluye el campo `rol` (`admin` o `reclutador`, con default `reclutador`) y el modelo `User` expone los helpers `esAdmin()`, `esReclutador()`, `puedeFirmar()` (solo `admin`) y `puedeGestionarPostulaciones()` (`admin` y `reclutador`).
 - **Requerimientos de Personal:** CRUD completo, estados `pendiente` y `firmado` en el flujo operativo (el esquema conserva `completo`), aprobación con confirmación de contraseña actual (`required|current_password`), firma digital SHA-256 y bloqueo de edición, eliminación y re-firma después de firmar.
 - **Empleados:** CRUD transaccional entre `persona` y `empleado`, listado con filtros acumulables de estado y rol, formulario wizard de dos pasos con Alpine.js, perfil institucional de competencias y baja lógica mediante `PATCH /empleados/{empleado}/deshabilitar`.

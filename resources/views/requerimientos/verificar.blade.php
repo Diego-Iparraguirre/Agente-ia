@@ -17,7 +17,7 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="robots" content="noindex, nofollow">
 
-        <title>Verificación de documento · {{ config('app.name', 'Agente') }}</title>
+        <title>Verificación de documento · {{ config('app.name') }}</title>
 
         <link rel="preconnect" href="https://fonts.bunny.net">
         <link href="https://fonts.bunny.net/css?family=figtree:400,500,600,700&display=swap" rel="stylesheet" />
@@ -27,17 +27,7 @@
     <body class="min-h-screen bg-[#FAF7F2] font-sans text-stone-900 antialiased">
         <header class="border-b border-stone-200 bg-white">
             <div class="mx-auto flex max-w-4xl items-center justify-between gap-4 px-4 py-5 sm:px-6">
-                <a href="{{ url('/') }}" class="flex items-center gap-3">
-                    <span class="flex h-10 w-10 items-center justify-center rounded-lg bg-amber-900 text-base font-semibold text-white">
-                        A
-                    </span>
-                    <span>
-                        <span class="block text-base font-semibold text-stone-900">Agente</span>
-                        <span class="block text-[11px] font-semibold uppercase tracking-widest text-stone-500">
-                            Gestión de personal
-                        </span>
-                    </span>
-                </a>
+                <x-marca href="{{ url('/') }}" subtitulo="Gestión de personal" />
 
                 <span class="rounded-full border border-stone-300 bg-[#FAF7F2] px-3 py-1 text-xs font-medium text-stone-600">
                     Verificación pública
@@ -297,7 +287,7 @@
 
         <footer class="border-t border-stone-200 bg-white">
             <div class="mx-auto flex max-w-4xl flex-col gap-2 px-4 py-6 text-xs text-stone-500 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-                <p>Agente · Gestión de personal</p>
+                <p>{{ config('app.name') }} · Gestión de personal</p>
                 <p>Verificación de documentos con firma digital SHA-256</p>
             </div>
         </footer>

@@ -48,10 +48,10 @@
                 <header class="flex flex-col gap-6 border-b-2 border-stone-900 pb-6 sm:flex-row sm:items-start sm:justify-between">
                     <div class="flex items-start gap-3">
                         <span class="flex h-11 w-11 items-center justify-center rounded-lg bg-amber-900 text-base font-semibold text-white">
-                            A
+                            {{ mb_strtoupper(mb_substr(config('app.name'), 0, 1)) }}
                         </span>
                         <div>
-                            <p class="text-lg font-semibold text-stone-900">Agente</p>
+                            <p class="text-lg font-semibold text-stone-900">{{ config('app.name') }}</p>
                             <p class="text-[11px] font-semibold uppercase tracking-widest text-stone-500">
                                 Gestión de personal
                             </p>

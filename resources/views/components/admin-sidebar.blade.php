@@ -62,15 +62,7 @@
 >
     <!-- Logo -->
     <div class="flex h-16 shrink-0 items-center justify-between border-b border-stone-200/80 px-5">
-        <a href="{{ url('/') }}" class="flex items-center gap-3">
-            <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-900 text-sm font-semibold text-white">
-                A
-            </span>
-            <span class="leading-tight">
-                <span class="block text-sm font-semibold text-[#1C1917]">Agente</span>
-                <span class="block text-xs text-[#78716C]">Gestión de personal</span>
-            </span>
-        </a>
+        <x-marca tamano="sm" :href="route('dashboard')" />
 
         <button
             type="button"
