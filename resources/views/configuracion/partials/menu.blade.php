@@ -68,7 +68,9 @@
     <ul class="space-y-1">
         @foreach ($opciones as $opcion)
             @continue (! $opcion['visible'])
-            @php($esActiva = $activa === $opcion['clave'])
+            @php
+                $esActiva = $activa === $opcion['clave'];
+            @endphp
             <li>
                 <a
                     href="{{ $opcion['href'] }}"

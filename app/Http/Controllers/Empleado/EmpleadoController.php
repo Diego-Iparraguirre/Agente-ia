@@ -37,7 +37,7 @@ class EmpleadoController extends Controller
 
         $busqueda = mb_substr(trim((string) $request->query('q')), 0, 100);
         $soloIncompletos = $request->boolean('incompletos');
-        $idsIncompletos = $this->idsEmpleadosIncompletos();
+        $idsIncompletos = Empleado::idsActivosIncompletos();
 
         $empleados = Empleado::query()
             ->with(['persona.candidatoOrigen', 'rol'])
@@ -68,24 +68,6 @@ class EmpleadoController extends Controller
             'soloIncompletos' => $soloIncompletos,
             'totalIncompletos' => count($idsIncompletos),
         ]);
-    }
-
-    /**
-     * Active employees whose mandatory data is missing (typically recently hired
-     * external candidates). Evaluated in PHP: the JSON skills rule is not portable in SQL.
-     *
-     * @return list<int>
-     */
-    private function idsEmpleadosIncompletos(): array
-    {
-        return Empleado::query()
-            ->with('persona')
-            ->where('activo', true)
-            ->get()
-            ->filter(fn (Empleado $empleado): bool => $empleado->persona === null || ! $empleado->persona->estaCompleta())
-            ->map(fn (Empleado $empleado): int => (int) $empleado->getKey())
-            ->values()
-            ->all();
     }
 
     /**

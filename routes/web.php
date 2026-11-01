@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Dashboard\DashboardController;
 use App\Http\Controllers\Inicio\InicioController;
 use App\Http\Controllers\Postulacion\PostulacionController;
 use App\Http\Controllers\ProfileController;
@@ -10,9 +11,9 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', [InicioController::class, 'index'])->name('inicio');
 Route::get('/verificar-documento', [InicioController::class, 'verificarDocumento'])->name('inicio.verificar');
 
-Route::get('/dashboard', function () {
-    return view('dashboard');
-})->middleware(['auth', 'verified'])->name('dashboard');
+Route::get('/dashboard', [DashboardController::class, 'index'])
+    ->middleware(['auth', 'verified'])
+    ->name('dashboard');
 
 // Consulta pública de la Política de Privacidad (sin autenticación).
 Route::view('/politicas-privacidad', 'legal.privacidad')->name('politicas.privacidad');
