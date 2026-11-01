@@ -15,18 +15,14 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        // User::factory(10)->create();
-
+        // Single initial administrator (password: "password"). Change its name,
+        // e-mail and password after the first sign-in (Perfil).
         User::factory()->admin()->create([
             'name' => 'Administrador',
             'email' => 'admin@example.com',
         ]);
 
-        User::factory()->reclutador()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
-        ]);
-
+        $this->call(DatosBaseSeeder::class);
         $this->call(OrigenCandidatoSeeder::class);
         $this->call(PlanSeeder::class);
     }
