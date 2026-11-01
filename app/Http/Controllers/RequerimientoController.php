@@ -253,6 +253,8 @@ class RequerimientoController extends Controller
 
         $this->asegurarEditable($requerimiento);
 
+        auditar('requerimiento.eliminado', 'Eliminó el requerimiento pendiente «'.$requerimiento->titulo.'»', $requerimiento);
+
         $requerimiento->delete();
 
         return redirect()
@@ -309,6 +311,8 @@ class RequerimientoController extends Controller
 
             $this->generarPdfFirmado($bloqueado, $firma);
         });
+
+        auditar('requerimiento.firmado', 'Firmó digitalmente el requerimiento «'.$requerimiento->titulo.'» (REQ-'.str_pad((string) $requerimiento->getKey(), 5, '0', STR_PAD_LEFT).')', $requerimiento);
 
         return redirect()
             ->route('requerimientos.show', $requerimiento)

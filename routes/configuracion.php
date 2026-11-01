@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Configuracion\AuditoriaController;
 use App\Http\Controllers\Configuracion\ConfiguracionController;
 use App\Http\Controllers\Configuracion\UsuarioController;
 use Illuminate\Support\Facades\Route;
@@ -20,3 +21,7 @@ Route::patch('/configuracion/usuarios/{usuario}/rol', [UsuarioController::class,
 
 Route::patch('/configuracion/usuarios/{usuario}/estado', [UsuarioController::class, 'cambiarEstado'])
     ->name('configuracion.usuarios.estado');
+
+// Option "Auditoría" (read-only).
+Route::get('/configuracion/auditoria', [AuditoriaController::class, 'index'])
+    ->name('configuracion.auditoria.index');

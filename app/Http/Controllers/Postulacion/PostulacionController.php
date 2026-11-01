@@ -454,6 +454,14 @@ class PostulacionController extends Controller
             return back()->with('warning', $aviso);
         }
 
+        $postulacion->refresh()->load(['persona', 'candidato', 'requerimiento']);
+        auditar(
+            'postulacion.contratacion',
+            'Contrató a '.($postulacion->postulante()?->nombre_completo ?? 'un candidato').' para «'.$postulacion->requerimiento?->titulo.'»'
+                .($empleadoCreado ? ' y lo registró como empleado' : ''),
+            $postulacion
+        );
+
         return back()->with('success', $empleadoCreado
             ? 'Candidato contratado y registrado como empleado activo. El requerimiento se actualizó según las vacantes cubiertas.'
             : 'Candidato contratado. El requerimiento se actualizó según las vacantes cubiertas.');
@@ -565,6 +573,8 @@ class PostulacionController extends Controller
 
             throw $excepcion;
         }
+
+        auditar('postulacion.acta_emitida', 'Emitió el acta de contratación de «'.$requerimiento->titulo.'»', $acta);
 
         return $acta;
     }

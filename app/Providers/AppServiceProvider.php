@@ -2,7 +2,12 @@
 
 namespace App\Providers;
 
+use App\Models\User;
 use App\Services\Plan\PlanOrganizacion;
+use Illuminate\Auth\Events\Failed;
+use Illuminate\Auth\Events\Login;
+use Illuminate\Auth\Events\Logout;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -21,6 +26,17 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        // Access audit: sign in, sign out and failed attempts.
+        Event::listen(Login::class, fn (Login $evento) => auditar('acceso.inicio', 'Inició sesión', usuario: $evento->user instanceof User ? $evento->user : null));
+        Event::listen(Logout::class, function (Logout $evento): void {
+            if ($evento->user instanceof User) {
+                auditar('acceso.cierre', 'Cerró sesión', usuario: $evento->user);
+            }
+        });
+        Event::listen(Failed::class, fn (Failed $evento) => auditar(
+            'acceso.fallido',
+            'Intento de inicio de sesión fallido para '.mb_substr((string) ($evento->credentials['email'] ?? 'correo desconocido'), 0, 100),
+            usuario: $evento->user instanceof User ? $evento->user : null,
+        ));
     }
 }

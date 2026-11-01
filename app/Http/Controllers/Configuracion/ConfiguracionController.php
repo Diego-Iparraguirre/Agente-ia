@@ -23,7 +23,9 @@ class ConfiguracionController extends Controller
 
     public function actualizarEmpresa(ActualizarEmpresaRequest $request): RedirectResponse
     {
-        Empresa::guardarPerfil($request->validated());
+        $empresa = Empresa::guardarPerfil($request->validated());
+
+        auditar('configuracion.empresa', 'Actualizó los datos de la empresa ('.$empresa->tipo_documento.' '.$empresa->numero_documento.')', $empresa);
 
         return redirect()
             ->route('configuracion.index')

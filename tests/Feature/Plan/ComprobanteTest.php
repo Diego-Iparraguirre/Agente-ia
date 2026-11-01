@@ -53,6 +53,8 @@ class ComprobanteTest extends TestCase
         Storage::disk('local')->assertExists($comprobante->ruta_documento);
         $this->assertSame(hash_file('sha256', Storage::disk('local')->path($comprobante->ruta_documento)), $comprobante->hash_archivo);
 
+        $this->assertDatabaseHas('auditoria', ['accion' => 'plan.pago', 'fk_user' => $this->admin->id, 'descripcion' => 'Pagó S/ 49.90 por Premium Mensual (Yape) · Factura F001-00000001']);
+
         // The checkout data also became the company profile.
         $this->assertSame('Empresa Cliente S.A.C.', Empresa::actual()->razon_social);
 
