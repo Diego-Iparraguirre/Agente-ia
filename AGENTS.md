@@ -77,6 +77,8 @@ El módulo de Empleados sigue el estándar completo: requests en `app/Http/Reque
 - `FirmaRequerimiento` (`firma_requerimiento`): id, fk_requerimiento, fk_user, hash varchar(64) nullable, hash_archivo varchar(64) nullable, ip_origen varchar(45) nullable, timestamps. `belongsTo` Requerimiento, User. El accessor `codigo_hash` expone `hash` para el QR y la verificación pública.
 
 ### Planes y pagos
+- `Ajuste` (`ajuste`): clave/valor de los ajustes del sistema editados en Configuración (URLs de n8n, timeout, duración de sesión, retención). `App\Services\Configuracion\Ajustes` los aplica sobre `config` al iniciar; vacío = valor del `.env`.
+- `Auditoria` (`auditoria`): registro de solo agregar (fk_user, accion `categoria.evento`, descripcion, entidad, entidad_id, ip, user_agent, created_at). Registrar con el helper `auditar()` en toda acción relevante nueva.
 - `Empresa` (`empresa`): perfil único de la organización y receptor de los comprobantes: tipo_documento enum(RUC, DNI), numero_documento, razon_social, direccion, correo, timestamps. `Empresa::actual()`, `guardarPerfil()`. Se edita en Configuración (`docs/configuracion/CONFIGURACION_SPEC.md`).
 - `Comprobante` (`comprobante`): factura (F001, receptor con RUC) o boleta (B001, receptor con DNI) de cada pago; fk_pago único, serie + correlativo únicos, copia de emisor y receptor, descripcion, op_gravada, igv, total (los precios incluyen IGV 18 %), hash, ruta_documento, hash_archivo, emitido_at. Lo emite `App\Services\Plan\EmisionComprobantes`; los datos del emisor están en `config/facturacion.php`.
 - `Plan` (`plan`): id, nombre_plan varchar(50), precio decimal(10,2), permite_agentes boolean nullable. `hasMany` Suscripcion.
@@ -115,6 +117,12 @@ El módulo de Empleados sigue el estándar completo: requests en `app/Http/Reque
 - El navegador nunca llama a n8n directamente: usar un endpoint proxy de Laravel (por ejemplo, `requerimientos.asistente`).
 - Los pagos son simulados: nunca guardar números de tarjeta, titulares ni CVV; solo una `referencia` enmascarada.
 - En los tests que ejercitan agentes, usar el trait `Tests\Concerns\ConPlanPremium`.
+
+## Reglas de Configuración y Auditoría
+- Toda acción relevante nueva (firmas, pagos, cambios de permisos o de configuración, eliminaciones) debe registrarse con `auditar('categoria.evento', 'Descripción legible', $entidad)`.
+- Los valores configurables desde la interfaz se leen siempre con `config()` (los ajustes ya están aplicados) y se guardan con `App\Services\Configuracion\Ajustes::guardar()`; no leer `env()` fuera de los archivos de `config/`.
+- Las opciones nuevas de Configuración usan `<x-configuracion-layout activa="clave" titulo="…">` y se agregan al menú `configuracion/partials/menu.blade.php`, con su permiso en `visible`.
+- Las tareas de administración del sistema se autorizan con `User::puedeAdministrarSistema()`.
 
 ## Validación Antes de Cerrar un Cambio
 - Ejecutar `php artisan test`.

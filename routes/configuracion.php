@@ -5,6 +5,7 @@ use App\Http\Controllers\Configuracion\CatalogoController;
 use App\Http\Controllers\Configuracion\ConfiguracionController;
 use App\Http\Controllers\Configuracion\IntegracionController;
 use App\Http\Controllers\Configuracion\RetencionController;
+use App\Http\Controllers\Configuracion\SeguridadController;
 use App\Http\Controllers\Configuracion\UsuarioController;
 use Illuminate\Support\Facades\Route;
 
@@ -67,3 +68,16 @@ Route::put('/configuracion/retencion', [RetencionController::class, 'update'])
 
 Route::post('/configuracion/retencion/depurar', [RetencionController::class, 'depurar'])
     ->name('configuracion.retencion.depurar');
+
+// Option "Seguridad y sesiones".
+Route::get('/configuracion/seguridad', [SeguridadController::class, 'index'])
+    ->name('configuracion.seguridad.index');
+
+Route::put('/configuracion/seguridad/duracion', [SeguridadController::class, 'actualizarDuracion'])
+    ->name('configuracion.seguridad.duracion');
+
+Route::delete('/configuracion/seguridad/sesiones/{sesion}', [SeguridadController::class, 'cerrarSesion'])
+    ->name('configuracion.seguridad.sesiones.cerrar');
+
+Route::post('/configuracion/seguridad/sesiones/cerrar-otras', [SeguridadController::class, 'cerrarOtras'])
+    ->name('configuracion.seguridad.sesiones.cerrar-otras');

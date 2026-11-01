@@ -7,6 +7,13 @@ Centralizar la configuración de la organización como una **lista de opciones**
 | --- | --- | --- |
 | Datos de la empresa | `/configuracion` | Todos (el reclutador solo puede leer) |
 | Usuarios y permisos | `/configuracion/usuarios` | Solo admin (`puedeGestionarUsuarios()`) |
+| Catálogos | `/configuracion/catalogos/{tipo?}` | Solo admin (`puedeAdministrarSistema()`) |
+| Integraciones de IA | `/configuracion/integraciones` | Solo admin |
+| Seguridad y sesiones | `/configuracion/seguridad` | Solo admin |
+| Retención de datos | `/configuracion/retencion` | Solo admin |
+| Auditoría | `/configuracion/auditoria` | Solo admin |
+
+Todas las opciones usan el componente `x-configuracion-layout` (`activa`, `titulo`), que pinta el encabezado y el menú.
 
 Las opciones que el usuario no puede usar no aparecen en el menú. Para agregar una opción nueva: sumar una entrada al arreglo `$opciones` del parcial e incluir el menú con `['activa' => 'clave']` en su vista.
 
@@ -57,6 +64,51 @@ Las opciones que el usuario no puede usar no aparecen en el menú. Para agregar 
   - Además, en una transacción con `lockForUpdate`, nunca se deja el sistema sin un administrador activo.
 - Todas las acciones usan `x-confirm-modal` y `x-notification`.
 
-## 6. Pruebas
+## 6. Catálogos (`CatalogoController`, servicio `App\Services\Configuracion\Catalogos`)
+- **Catálogos administrados:** departamentos, modalidades y roles de empleado. Se puede agregar, renombrar (modal) y eliminar.
+- **Nombres:** obligatorios, de 50 caracteres como máximo, con los espacios normalizados y únicos sin distinguir mayúsculas (bolsa de errores `catalogo`).
+- **Restricciones:**
+  - No se elimina un ítem **en uso**: se muestra "En uso por N requerimiento(s)/empleado(s)".
+  - Los roles **del sistema** (id `Rol::RECLUTADOR` y nombre `Rol::COLABORADOR`) no se renombran ni se eliminan.
+- El aviso "Faltan datos maestros" del formulario de requerimientos enlaza a Catálogos para el admin.
+
+## 7. Integraciones de IA (`IntegracionController`)
+- **Ajustes del sistema:** tabla `ajuste` (`clave`, `valor`) y servicio `App\Services\Configuracion\Ajustes` (singleton).
+  - Al iniciar la aplicación, `Ajustes::aplicar()` reemplaza las claves de `config` mapeadas en `Ajustes::CONFIG`. Guardar un valor vacío borra el ajuste y vuelve al valor del `.env`.
+  - Los valores se cachean (`ajustes.sistema`) y la caché se invalida al guardar.
+- **Campos:** URL del webhook del asistente de perfil, de la extracción de CV y del escaneo de LinkedIn (http/https, 255 caracteres como máximo) y el tiempo de espera de LinkedIn (de 10 a 300 s).
+  - Cada uno muestra su origen: "Configurado aquí", "Desde .env" o "Sin configurar".
+- **"Probar conexión"** (`POST /configuracion/integraciones/probar`, JSON): consulta solo `GET {esquema}://{host}:{puerto}/healthz` del servidor n8n, con 5 s de espera. **No ejecuta el webhook**, así que no consume créditos de Tavily ni del modelo.
+- **Workers de colas:** el worker de `composer dev` (`queue:listen`) toma los cambios en cada job. Un `queue:work` permanente necesita reiniciarse.
+
+## 8. Seguridad y sesiones (`SeguridadController`)
+- **Duración de sesión inactiva:** de 15 a 1440 minutos, en el ajuste `sesion.duracion_minutos`, que reemplaza a `session.lifetime`.
+- **Sesiones activas** (driver `database`), con usuario, dispositivo (navegador y sistema operativo según el user agent), IP y última actividad. La sesión propia se marca "Esta sesión".
+- **Cierre de sesiones:**
+  - Se puede cerrar una sesión concreta, salvo la propia.
+  - "Cerrar todas las demás" conserva solo la sesión actual.
+  - Ambas acciones quedan auditadas.
+
+## 9. Retención de datos (`RetencionController`, servicio `RetencionDatos`)
+- **Plazo:** de 30 a 3650 días, 180 por defecto (ajuste `retencion.dias`). Se cuenta desde `requerimiento.completado_at`, que se fija al cubrir las vacantes; la migración lo rellenó para los requerimientos ya completos.
+- **Candidatos elegibles:** candidatos externos **nunca contratados** (`fk_persona_contratada` nulo) cuyas postulaciones están todas en requerimientos `completo` cerrados antes del plazo, sin ninguna contratada. Los empleados nunca se eliminan.
+- **Vista previa:** candidatos, postulaciones, archivos de CV y requerimientos afectados.
+- **Depuración manual:** se confirma con la contraseña (`current_password`). En una transacción elimina las postulaciones y los candidatos; después borra los CV (`cv_ruta` y `doc_solicitud`) de los discos `local` y `public`. Queda auditada (`datos.depuracion`).
+
+## 10. Auditoría (`AuditoriaController`)
+- **Tabla `auditoria`** (solo se agregan registros, sin `updated_at`): `fk_user`, `accion` (con el formato `categoria.evento`), `descripcion`, `entidad`, `entidad_id`, `ip`, `user_agent` y `created_at`.
+- **Registro:** helper global `auditar($accion, $descripcion, $entidad = null, $usuario = null)` (`app/Support/auditoria.php`, servicio `RegistroAuditoria`). Nunca interrumpe la operación auditada.
+- **Eventos registrados:**
+  - **Accesos:** inicio, cierre, fallido y sesión cerrada por el admin.
+  - **Requerimientos:** firmado y eliminado.
+  - **Postulaciones:** contratación y acta emitida.
+  - **Planes:** pago, cambio a gratuito y comprobante emitido.
+  - **Usuarios:** cambio de rol, habilitado y deshabilitado.
+  - **Configuración:** empresa, catálogos, integraciones, seguridad y retención.
+  - **Datos:** depuración.
+- **Vista:** búsqueda dinámica por descripción, usuario o correo, con filtros por categoría (`Auditoria::CATEGORIAS`) y rango de fechas. Es de solo lectura.
+
+## 11. Pruebas
 - `tests/Feature/Configuracion/ConfiguracionTest.php`: el admin registra y actualiza el perfil (con normalización del documento) y el reclutador solo lee (403 al guardar).
+- `tests/Feature/Configuracion/CatalogosTest.php`, `IntegracionesTest.php`, `SeguridadTest.php`, `RetencionTest.php` y `AuditoriaTest.php`: una por opción.
 - `tests/Feature/Configuracion/UsuariosTest.php`: listado sin datos sensibles (contraseñas), nombre "Desconocido", último acceso, matriz de permisos, filtros, cambio de rol, protección de la propia cuenta, bloqueo de inicio de sesión y cierre de sesiones al deshabilitar, y acceso denegado al reclutador.
