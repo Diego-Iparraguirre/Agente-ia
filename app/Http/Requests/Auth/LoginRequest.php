@@ -12,6 +12,8 @@ use Illuminate\Validation\ValidationException;
 
 class LoginRequest extends FormRequest
 {
+    public const MENSAJE_CUENTA_DESHABILITADA = 'Tu cuenta está deshabilitada. Contacta al administrador.';
+
     /**
      * Determine if the user is authorized to make this request.
      */
@@ -47,6 +49,15 @@ class LoginRequest extends FormRequest
 
             throw ValidationException::withMessages([
                 'email' => trans('auth.failed'),
+            ]);
+        }
+
+        // Disabled accounts keep their record but cannot sign in.
+        if (Auth::user()?->estaActivo() === false) {
+            Auth::logout();
+
+            throw ValidationException::withMessages([
+                'email' => self::MENSAJE_CUENTA_DESHABILITADA,
             ]);
         }
 

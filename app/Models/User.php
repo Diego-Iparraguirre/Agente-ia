@@ -15,6 +15,24 @@ use Illuminate\Notifications\Notifiable;
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
+    public const ROL_ADMIN = 'admin';
+
+    public const ROL_RECLUTADOR = 'reclutador';
+
+    /**
+     * Roles that can be assigned from Configuración › Usuarios y permisos.
+     *
+     * @var array<string, string>
+     */
+    public const ROLES = [
+        self::ROL_ADMIN => 'Administrador',
+        self::ROL_RECLUTADOR => 'Reclutador',
+    ];
+
+    protected $attributes = [
+        'activo' => true,
+    ];
+
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
 
@@ -28,7 +46,67 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'activo' => 'boolean',
         ];
+    }
+
+    /**
+     * Display name, or "Desconocido" when the account has none.
+     */
+    public function nombreVisible(): string
+    {
+        $nombre = trim((string) $this->name);
+
+        return $nombre !== '' ? $nombre : 'Desconocido';
+    }
+
+    public function rolEtiqueta(): string
+    {
+        return self::ROLES[$this->rol] ?? 'Sin rol';
+    }
+
+    /**
+     * Whether the account can sign in (logical deactivation keeps the record).
+     */
+    public function estaActivo(): bool
+    {
+        return $this->activo !== false;
+    }
+
+    /**
+     * Permission matrix shown in Configuración, derived from the real authorization helpers
+     * so it can never drift from what the system actually enforces.
+     *
+     * @return array<string, array<string, bool>> permission label => [role => allowed]
+     */
+    public static function matrizPermisos(): array
+    {
+        $permisos = [
+            'Firmar requerimientos y emitir actas' => fn (self $u): bool => $u->puedeFirmar(),
+            'Eliminar requerimientos pendientes' => fn (self $u): bool => $u->esAdmin(),
+            'Contratar planes y descargar comprobantes' => fn (self $u): bool => $u->puedeGestionarPlan(),
+            'Editar datos de la empresa y gestionar usuarios' => fn (self $u): bool => $u->puedeGestionarUsuarios(),
+            'Operar el pipeline (CV, LinkedIn, contratar)' => fn (self $u): bool => $u->puedeGestionarPostulaciones(),
+            'Crear y editar requerimientos y empleados' => fn (self $u): bool => true,
+        ];
+
+        $matriz = [];
+
+        foreach ($permisos as $etiqueta => $comprobar) {
+            foreach (array_keys(self::ROLES) as $rol) {
+                $matriz[$etiqueta][$rol] = $comprobar(new self(['rol' => $rol]));
+            }
+        }
+
+        return $matriz;
+    }
+
+    /**
+     * Determine whether the user can manage accounts, roles and access.
+     */
+    public function puedeGestionarUsuarios(): bool
+    {
+        return $this->esAdmin();
     }
 
     /**
@@ -36,7 +114,7 @@ class User extends Authenticatable
      */
     public function esAdmin(): bool
     {
-        return $this->rol === 'admin';
+        return $this->rol === self::ROL_ADMIN;
     }
 
     /**
@@ -44,7 +122,7 @@ class User extends Authenticatable
      */
     public function esReclutador(): bool
     {
-        return $this->rol === 'reclutador';
+        return $this->rol === self::ROL_RECLUTADOR;
     }
 
     /**

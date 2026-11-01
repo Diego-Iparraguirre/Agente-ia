@@ -1,10 +1,22 @@
 <?php
 
 use App\Http\Controllers\Configuracion\ConfiguracionController;
+use App\Http\Controllers\Configuracion\UsuarioController;
 use Illuminate\Support\Facades\Route;
 
+// Option "Datos de la empresa" (default option of Configuración).
 Route::get('/configuracion', [ConfiguracionController::class, 'index'])
     ->name('configuracion.index');
 
 Route::put('/configuracion/empresa', [ConfiguracionController::class, 'actualizarEmpresa'])
     ->name('configuracion.empresa.update');
+
+// Option "Usuarios y permisos".
+Route::get('/configuracion/usuarios', [UsuarioController::class, 'index'])
+    ->name('configuracion.usuarios.index');
+
+Route::patch('/configuracion/usuarios/{usuario}/rol', [UsuarioController::class, 'cambiarRol'])
+    ->name('configuracion.usuarios.rol');
+
+Route::patch('/configuracion/usuarios/{usuario}/estado', [UsuarioController::class, 'cambiarEstado'])
+    ->name('configuracion.usuarios.estado');

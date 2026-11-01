@@ -1,7 +1,16 @@
 # Especificación Funcional: Módulo de Configuración
 
 ## 1. Propósito
-Registrar el **perfil de la empresa** (organización usuaria del sistema), que actúa como **receptor** de los comprobantes electrónicos de los pagos de planes. Reemplaza el enlace "Configuración" del sidebar, que antes no tenía página.
+Centralizar la configuración de la organización como una **lista de opciones** (menú lateral `configuracion/partials/menu.blade.php`, con el mismo estilo de ítem activo e inactivo que el sidebar):
+
+| Opción | Ruta | Visible para |
+| --- | --- | --- |
+| Datos de la empresa | `/configuracion` | Todos (el reclutador solo puede leer) |
+| Usuarios y permisos | `/configuracion/usuarios` | Solo admin (`puedeGestionarUsuarios()`) |
+
+Las opciones que el usuario no puede usar no aparecen en el menú. Para agregar una opción nueva: sumar una entrada al arreglo `$opciones` del parcial e incluir el menú con `['activa' => 'clave']` en su vista.
+
+**Datos de la empresa:** registra el **perfil de la empresa** (organización usuaria del sistema), que actúa como **receptor** de los comprobantes electrónicos de los pagos de planes.
 
 ## 2. Datos (`empresa`, una sola fila)
 | Campo | Tipo | Regla |
@@ -28,5 +37,26 @@ Registrar el **perfil de la empresa** (organización usuaria del sistema), que a
 - `PUT /configuracion/empresa` (`configuracion.empresa.update`): solo admin (`ActualizarEmpresaRequest`, `puedeGestionarPlan()`).
 - El checkout de planes también actualiza este perfil con los datos de facturación confirmados.
 
-## 5. Pruebas
-`tests/Feature/Configuracion/ConfiguracionTest.php`: el admin registra y actualiza el perfil (con normalización del documento) y el reclutador solo lee (403 al guardar).
+## 5. Usuarios y permisos (`UsuarioController`, solo admin)
+- **Listado** de todas las cuentas **sin datos sensibles**. La consulta selecciona solo `id`, `name`, `email`, `rol`, `activo`, `email_verified_at` y `created_at`; nunca `password` ni `remember_token`. Muestra:
+  - Nombre, o **"Desconocido"** si la cuenta no tiene (`User::nombreVisible()`).
+  - Correo.
+  - Rol.
+  - Acceso: habilitado / deshabilitado, y si el correo está verificado.
+  - Fecha de registro.
+  - **Último acceso** (máximo `last_activity` de la tabla `sessions`).
+- **Búsqueda dinámica** por nombre o correo, con filtros de rol y acceso (`filtrosDinamicos`).
+- **Permisos = rol.** Se cambia con `PATCH /configuracion/usuarios/{usuario}/rol` (`CambiarRolRequest`, roles de `User::ROLES`: admin / reclutador).
+  - La tarjeta **"Permisos por rol"** muestra una matriz calculada con los helpers reales de autorización (`User::matrizPermisos()`), así que nunca se desalinea de lo que el sistema aplica.
+- **Habilitar / deshabilitar acceso** (baja lógica, columna `users.activo`, default `true`) con `PATCH /configuracion/usuarios/{usuario}/estado`.
+  - Al deshabilitar se eliminan las sesiones abiertas del usuario.
+  - `LoginRequest` rechaza el inicio de sesión con el mensaje "Tu cuenta está deshabilitada. Contacta al administrador."
+  - El middleware `CerrarSesionDeshabilitada` (grupo `web`) cierra cualquier sesión que siga activa.
+- **Protecciones:**
+  - Nadie puede cambiar su propio rol ni deshabilitar su propia cuenta ("Tu propia cuenta" en la tabla).
+  - Además, en una transacción con `lockForUpdate`, nunca se deja el sistema sin un administrador activo.
+- Todas las acciones usan `x-confirm-modal` y `x-notification`.
+
+## 6. Pruebas
+- `tests/Feature/Configuracion/ConfiguracionTest.php`: el admin registra y actualiza el perfil (con normalización del documento) y el reclutador solo lee (403 al guardar).
+- `tests/Feature/Configuracion/UsuariosTest.php`: listado sin datos sensibles (contraseñas), nombre "Desconocido", último acceso, matriz de permisos, filtros, cambio de rol, protección de la propia cuenta, bloqueo de inicio de sesión y cierre de sesiones al deshabilitar, y acceso denegado al reclutador.
