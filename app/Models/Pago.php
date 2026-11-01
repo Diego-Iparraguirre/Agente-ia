@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * Simulated payment (academic prototype): no real money is processed and
@@ -35,6 +36,11 @@ class Pago extends Model
         'monto' => 'decimal:2',
         'estado' => 'boolean',
     ];
+
+    public function comprobante(): HasOne
+    {
+        return $this->hasOne(Comprobante::class, 'fk_pago');
+    }
 
     public function suscripcion(): BelongsTo
     {

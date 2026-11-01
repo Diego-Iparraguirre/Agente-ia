@@ -83,6 +83,29 @@ Administrar el plan de la organización y simular su pago. El plan determina si 
 - **Tarjeta:** `numero_tarjeta` de 16 dígitos, `nombre_titular`, `vencimiento` MM/AA no vencido y `cvv` de 3 dígitos.
 - Solo se valida el formato; no hay verificación bancaria.
 
+## Comprobantes electrónicos (factura / boleta)
+- Cada pago aprobado emite un comprobante en la tabla `comprobante` (uno por pago) mediante `App\Services\Plan\EmisionComprobantes`:
+  - **Factura electrónica** (serie F001) si el receptor tiene **RUC**; **Boleta de venta electrónica** (serie B001) si tiene **DNI**.
+  - Correlativo por serie, sin huecos, obtenido con `lockForUpdate` (unique `serie` + `correlativo`). Número `F001-00000001`.
+  - **Copia** de los datos del emisor (`config/facturacion.php`) y del receptor al momento de emitir: editar después la empresa no cambia los comprobantes emitidos.
+- **Cálculo** (los precios incluyen IGV), en céntimos para que la suma sea exacta:
+  - `op_gravada = round(total / 1.18, 2)` e `igv = total − op_gravada`.
+  - Mensual: 42.29 + 7.61 = 49.90. Anual: 456.69 + 82.21 = 538.90.
+  - El total en letras se obtiene con `NumberFormatter` (es): "SON: CUARENTA Y NUEVE CON 90/100 SOLES".
+- **Datos de facturación en el checkout:** tipo y número de documento, razón social o nombre, dirección y correo. Se precargan desde el perfil de la empresa (Configuración), se pueden corregir, y al confirmar actualizan ese perfil. La validación se comparte con Configuración (`ReglasEmpresa`).
+- **PDF** (`planes/pdf/comprobante.blade.php`, dompdf, disco privado `local`, carpeta `comprobantes/`):
+  - **Encabezado:** emisor y recuadro con RUC, tipo y número.
+  - **Datos del comprobante:** fecha, moneda, forma de pago y transacción.
+  - **Receptor** y **detalle** de 1 ítem: "Suscripción Plan {plan} - Acceso Agentes IA", unidad ZZ, valor unitario sin IGV.
+  - **Liquidación:** Op. Gravada, IGV 18 % e Importe Total, más el monto en letras.
+  - **Pie:** QR con formato SUNAT (`RUC|tipo 01/03|serie|número|IGV|total|fecha|tipo doc 6/1|n.º doc|hash`), hash SHA-256 (con `hash_archivo` del PDF) y leyenda de comprobante simulado sin validez tributaria.
+- **Descarga:** `GET /planes/pagos/{pago}/comprobante` (`planes.comprobante`), solo admin.
+  - Los pagos anteriores a esta función emiten su comprobante en la primera descarga, con el perfil de empresa actual.
+  - Si no hay perfil de empresa, redirige a Configuración con un aviso.
+  - Si falta el PDF, se regenera para el mismo comprobante.
+- **Historial de pagos:** columna "Comprobante" con número, tipo y botón "Descargar". Los pagos sin comprobante muestran "Emitir y descargar".
+- **Pruebas:** `tests/Feature/Plan/ComprobanteTest.php` y `tests/Unit/Plan/EmisionComprobantesTest.php`.
+
 ## 8. Pruebas
 - `tests/Feature/Plan/PlanTest.php`:
   - Plan inicial Gratuito.

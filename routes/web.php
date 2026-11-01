@@ -33,6 +33,7 @@ Route::middleware('auth')->group(function () {
     require __DIR__.'/empleados.php';
     require __DIR__.'/postulaciones.php';
     require __DIR__.'/planes.php';
+    require __DIR__.'/configuracion.php';
 });
 
 // Ruta temporal para validar el sistema de diseño: solo disponible en entorno local.

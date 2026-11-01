@@ -4,12 +4,16 @@ namespace App\Http\Controllers\Plan;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Plan\ConfirmarPagoRequest;
+use App\Models\Empresa;
 use App\Models\Pago;
 use App\Models\Plan;
+use App\Services\Plan\EmisionComprobantes;
 use App\Services\Plan\PlanOrganizacion;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Plans and simulated payments. The subscription is global to the organization:
@@ -17,7 +21,10 @@ use Illuminate\View\View;
  */
 class PlanController extends Controller
 {
-    public function __construct(private readonly PlanOrganizacion $planOrganizacion) {}
+    public function __construct(
+        private readonly PlanOrganizacion $planOrganizacion,
+        private readonly EmisionComprobantes $emisionComprobantes,
+    ) {}
 
     /**
      * Plans comparison, current plan and payment history.
@@ -26,7 +33,7 @@ class PlanController extends Controller
     {
         $pagos = $request->user()->puedeGestionarPlan()
             ? Pago::query()
-                ->with(['suscripcion.plan', 'suscripcion.user'])
+                ->with(['suscripcion.plan', 'suscripcion.user', 'comprobante'])
                 ->latest('id')
                 ->paginate(10)
             : null;
@@ -54,6 +61,7 @@ class PlanController extends Controller
 
         return view('planes.pago', [
             'plan' => $plan,
+            'empresa' => Empresa::actual(),
             'venceAt' => $this->planOrganizacion->calcularVencimiento($plan),
             'esRenovacion' => $this->planOrganizacion->esRenovacion($plan),
             'codigoQr' => 'PAGO-SIMULADO|'.config('app.name').'|'.$plan->nombre_plan.'|'.$plan->precio,
@@ -70,8 +78,14 @@ class PlanController extends Controller
         }
 
         $esRenovacion = $this->planOrganizacion->esRenovacion($plan);
+        $receptor = $request->datosReceptor();
+
+        // The billing data at checkout also updates the organization profile.
+        Empresa::guardarPerfil($receptor);
+
         $pago = $this->planOrganizacion->activarPlan($plan, $request->user(), $request->datosPago());
         $venceAt = $pago->suscripcion->vence_at;
+        $comprobante = $this->emisionComprobantes->emitir($pago, $receptor);
 
         $mensaje = $esRenovacion
             ? 'Pago simulado confirmado ('.$pago->transaccion_id.'). El plan '.$plan->nombre_plan.' se renovó'
@@ -79,7 +93,39 @@ class PlanController extends Controller
 
         return redirect()
             ->route('planes.index')
-            ->with('success', $mensaje.($venceAt ? ' hasta el '.$venceAt->format('d/m/Y').'.' : '.'));
+            ->with('success', $mensaje.($venceAt ? ' hasta el '.$venceAt->format('d/m/Y').'.' : '.')
+                .' '.($comprobante->esFactura() ? 'Factura' : 'Boleta').' '.$comprobante->numero().' emitida.');
+    }
+
+    /**
+     * Download the electronic receipt of a payment. Payments made before receipts
+     * existed get theirs issued now with the current company profile.
+     */
+    public function descargarComprobante(Request $request, Pago $pago): StreamedResponse|RedirectResponse
+    {
+        abort_unless($request->user()->puedeGestionarPlan(), 403, 'Solo un administrador puede descargar comprobantes.');
+
+        $comprobante = $pago->comprobante;
+
+        if (! $comprobante) {
+            $empresa = Empresa::actual();
+
+            if (! $empresa) {
+                return redirect()
+                    ->route('configuracion.index')
+                    ->with('warning', 'Completa los datos de la empresa en Configuración para emitir el comprobante.');
+            }
+
+            $comprobante = $this->emisionComprobantes->emitir($pago->loadMissing('suscripcion.plan'), $empresa->datosReceptor());
+        } elseif (! $comprobante->ruta_documento || ! Storage::disk('local')->exists($comprobante->ruta_documento)) {
+            $this->emisionComprobantes->generarPdf($comprobante);
+        }
+
+        return Storage::disk('local')->download(
+            $comprobante->ruta_documento,
+            $comprobante->nombreArchivo(),
+            ['Content-Type' => 'application/pdf']
+        );
     }
 
     /**

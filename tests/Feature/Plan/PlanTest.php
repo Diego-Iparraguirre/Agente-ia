@@ -124,6 +124,7 @@ class PlanTest extends TestCase
 
         $this->actingAs($this->admin)
             ->post(route('planes.pago.confirmar', $this->premium), [
+                ...$this->datosFacturacion(),
                 'metodo' => 'yape',
                 'celular' => '987 654 678',
                 'codigo_operacion' => '123456',
@@ -164,6 +165,7 @@ class PlanTest extends TestCase
     {
         $this->actingAs($this->admin)
             ->post(route('planes.pago.confirmar', $this->premium), [
+                ...$this->datosFacturacion(),
                 'metodo' => 'tarjeta',
                 'numero_tarjeta' => '4242 4242 4242 4242',
                 'nombre_titular' => 'Diego Prueba',
@@ -187,14 +189,17 @@ class PlanTest extends TestCase
     {
         $this->actingAs($this->admin)->from(route('planes.pago', $this->premium));
 
-        $this->post(route('planes.pago.confirmar', $this->premium), ['metodo' => 'yape'])
+        $this->post(route('planes.pago.confirmar', $this->premium), [
+            ...$this->datosFacturacion(), 'metodo' => 'yape'])
             ->assertSessionHasErrors(['celular', 'codigo_operacion']);
 
         $this->post(route('planes.pago.confirmar', $this->premium), [
+            ...$this->datosFacturacion(),
             'metodo' => 'plin', 'celular' => '812345678', 'codigo_operacion' => '12',
         ])->assertSessionHasErrors(['celular', 'codigo_operacion']);
 
         $this->post(route('planes.pago.confirmar', $this->premium), [
+            ...$this->datosFacturacion(),
             'metodo' => 'tarjeta', 'numero_tarjeta' => '4242', 'nombre_titular' => 'X', 'vencimiento' => '01/20', 'cvv' => '1',
         ])->assertSessionHasErrors([
             'numero_tarjeta',
@@ -202,7 +207,8 @@ class PlanTest extends TestCase
             'cvv',
         ]);
 
-        $this->post(route('planes.pago.confirmar', $this->premium), ['metodo' => 'bitcoin'])
+        $this->post(route('planes.pago.confirmar', $this->premium), [
+            ...$this->datosFacturacion(), 'metodo' => 'bitcoin'])
             ->assertSessionHasErrors('metodo');
 
         $this->assertDatabaseCount('pago', 0);
@@ -222,6 +228,7 @@ class PlanTest extends TestCase
 
         $this->get(route('planes.pago', $this->premium))->assertForbidden();
         $this->post(route('planes.pago.confirmar', $this->premium), [
+            ...$this->datosFacturacion(),
             'metodo' => 'yape', 'celular' => '987654321', 'codigo_operacion' => '123456',
         ])->assertForbidden();
         $this->post(route('planes.gratuito'))->assertForbidden();
@@ -498,11 +505,28 @@ class PlanTest extends TestCase
     {
         return $this->actingAs($this->admin)
             ->post(route('planes.pago.confirmar', $plan), [
+                ...$this->datosFacturacion(),
                 'metodo' => 'yape',
                 'celular' => '987654321',
                 'codigo_operacion' => '123456',
             ])
             ->assertRedirect(route('planes.index'));
+    }
+
+    /**
+     * Billing data (receiver of the electronic receipt) required at checkout.
+     *
+     * @return array<string, string>
+     */
+    private function datosFacturacion(): array
+    {
+        return [
+            'tipo_documento' => 'RUC',
+            'numero_documento' => '20512345678',
+            'razon_social' => 'Empresa Cliente S.A.C.',
+            'direccion' => 'Av. Luzuriaga 123, Huaraz',
+            'correo' => 'facturacion@cliente.pe',
+        ];
     }
 
     private function crearRequerimiento(): Requerimiento

@@ -205,7 +205,7 @@
                         <p class="py-4 text-center text-sm text-stone-500">Aún no se registraron pagos.</p>
                     </x-card>
                 @else
-                    <x-table :headers="['Fecha', 'Plan', 'Periodo', 'Método', 'Referencia', 'Transacción', 'Monto', 'Estado']">
+                    <x-table :headers="['Fecha', 'Plan', 'Periodo', 'Método', 'Referencia', 'Transacción', 'Monto', 'Estado', 'Comprobante']">
                         @foreach ($pagos as $pago)
                             <tr>
                                 <td class="whitespace-nowrap px-6 py-4 text-stone-900">
@@ -228,6 +228,17 @@
                                 <td class="whitespace-nowrap px-6 py-4 font-medium text-stone-900">S/ {{ number_format((float) $pago->monto, 2) }}</td>
                                 <td class="px-6 py-4">
                                     <x-badge :variant="$pago->estado ? 'success' : 'danger'">{{ $pago->estado ? 'Aprobado' : 'Rechazado' }}</x-badge>
+                                </td>
+                                <td class="whitespace-nowrap px-6 py-4">
+                                    @if ($pago->comprobante)
+                                        <p class="font-mono text-xs text-stone-700">{{ $pago->comprobante->numero() }}</p>
+                                        <p class="text-[11px] text-stone-500">{{ $pago->comprobante->esFactura() ? 'Factura' : 'Boleta' }}</p>
+                                        <x-button variant="secondary" size="sm" class="mt-1.5" :href="route('planes.comprobante', $pago)">Descargar</x-button>
+                                    @elseif ($pago->estado)
+                                        <x-button variant="secondary" size="sm" :href="route('planes.comprobante', $pago)">Emitir y descargar</x-button>
+                                    @else
+                                        <span class="text-xs text-stone-500">—</span>
+                                    @endif
                                 </td>
                             </tr>
                         @endforeach
