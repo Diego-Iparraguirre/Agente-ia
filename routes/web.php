@@ -1,13 +1,14 @@
 <?php
 
+use App\Http\Controllers\Inicio\InicioController;
 use App\Http\Controllers\Postulacion\PostulacionController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\RequerimientoController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', function () {
-    return view('welcome');
-});
+// Public landing page and public lookup of signed documents by code.
+Route::get('/', [InicioController::class, 'index'])->name('inicio');
+Route::get('/verificar-documento', [InicioController::class, 'verificarDocumento'])->name('inicio.verificar');
 
 Route::get('/dashboard', function () {
     return view('dashboard');

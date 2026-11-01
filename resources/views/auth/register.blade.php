@@ -1,7 +1,7 @@
 <x-guest-layout>
-    <div class="mb-6">
-        <h1 class="text-xl font-semibold text-stone-900">Crear cuenta</h1>
-        <p class="mt-1 text-sm text-stone-500">
+    <div class="mb-8">
+        <h1 class="text-2xl font-semibold tracking-tight text-stone-900">Crear cuenta</h1>
+        <p class="mt-1.5 text-sm text-stone-500">
             Regístrate para gestionar requerimientos y postulaciones de personal.
         </p>
     </div>

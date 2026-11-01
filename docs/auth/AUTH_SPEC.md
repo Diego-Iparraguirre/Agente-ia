@@ -4,9 +4,12 @@
 Estandarizar las vistas y flujos de autenticación (Login, Registro, Recuperación de Contraseña) del sistema conforme a `docs/UI_GUIDELINES.md`, incorporando el consentimiento obligatorio de la Política de Privacidad y Tratamiento de Datos Personales para postulantes y colaboradores internos y externos (se encuentra en docs/legal/POLITICAS_PRIVACIDAD.md)
 
 ## 2. Pautas Visuales y Layout (`guest.blade.php`)
-- **Fondo Global:** Tono beige institucional (`bg-[#fcfbf9]` o variable base de `UI_GUIDELINES`).
-- **Contenedor Principal:** Tarjeta centrada con ancho máximo controlado (`max-w-md w-full`), fondo blanco (`bg-white`), bordes sutiles (`border border-stone-200`), esquinas redondeadas (`rounded-2xl`) y sombra suave (`shadow-sm`).
-- **Identidad Corporativa:** Logotipo o isotipo institucional en la parte superior con tipografía sobria (se encuentra en public/images/logo.png)
+- **Pantalla dividida (por defecto, `dividida = true`)** para login, registro y recuperación de contraseña:
+  - **Panel de marca** (solo en escritorio, `lg`): fondo café ámbar (`bg-amber-900`) con `<x-marca claro>`, un titular, tres beneficios del sistema y el pie con el copyright y la política de privacidad.
+  - **Columna del formulario:** fondo blanco y enlace "Volver al inicio". En celulares se muestra la marca arriba del formulario.
+- **Tarjeta centrada (`:dividida="false"`)** para páginas largas como la Política de Privacidad.
+- **Identidad corporativa:** componente `<x-marca>` (inicial en un cuadro café ámbar más `config('app.name')`, hoy "Dinamite Team"). Ya no se usa la imagen `public/images/logo.png`.
+- **Idioma:** la aplicación usa `APP_LOCALE=es`, con las traducciones en `lang/es/` (`auth`, `passwords`, `pagination` y `validation`).
 - **Componentes Blade:**
   - Botones primarios mediante `<x-button variant="primary">`.
   - Botones secundarios o enlaces mediante `<x-button variant="secondary">` o tipografía `text-stone-600 hover:text-stone-900`.
@@ -31,14 +34,17 @@ Estandarizar las vistas y flujos de autenticación (Login, Registro, Recuperaci�
 ## 4. Especificación de Vistas
 
 ### A. Vista de Inicio de Sesión (`resources/views/auth/login.blade.php`)
-- **Encabezado:** Título "Iniciar sesión" con descripción breve del acceso al sistema de gestión de personal.
+- **Encabezado:** Título "Bienvenido de nuevo" con descripción breve del acceso.
 - **Campos del Formulario:**
   - Correo electrónico (`type="email"`, obligatorio).
-  - Contraseña (`type="password"`, obligatorio).
+  - Contraseña (`type="password"`, obligatorio):
+    - Botón con ícono de ojo para **mostrar u ocultar** la contraseña (Alpine `verContrasena`).
+    - Aviso **"Bloq Mayús está activado"** (`getModifierState('CapsLock')`).
 - **Acciones y Controles:**
   - Checkbox "Recordarme" (`remember_me`).
   - Enlace "¿Olvidaste tu contraseña?" (`route('password.request')`).
-  - Botón de envío: `<x-button variant="primary" class="w-full justify-center">Iniciar sesión</x-button>`.
+  - Botón de envío de ancho completo: al enviarse muestra **"Ingresando…"** con un indicador de carga y se desactiva para evitar dobles envíos.
+  - El error de credenciales se muestra en español: "Estas credenciales no coinciden con nuestros registros." 
   - Enlace inferior de navegación: "¿No tienes una cuenta? Regístrate aquí" (`route('register')`).
 
 ### B. Vista de Registro (`resources/views/auth/register.blade.php`)

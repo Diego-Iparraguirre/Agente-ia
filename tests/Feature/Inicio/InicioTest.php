@@ -1,0 +1,120 @@
+<?php
+
+namespace Tests\Feature\Inicio;
+
+use App\Models\ActaContratacion;
+use App\Models\Departamento;
+use App\Models\Empleado;
+use App\Models\FirmaRequerimiento;
+use App\Models\Modalidad;
+use App\Models\Persona;
+use App\Models\Requerimiento;
+use App\Models\Rol;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class InicioTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_landing_page_shows_brand_sections_and_access_buttons(): void
+    {
+        config(['app.name' => 'Dinamite Team']);
+
+        $this->get('/')
+            ->assertOk()
+            ->assertSee('Dinamite Team')
+            ->assertSee('Del requerimiento a la contratación, en un solo lugar.')
+            ->assertSee('Funciones principales')
+            ->assertSee('Verificar un documento')
+            ->assertSee('Planes y precios')
+            ->assertSee('Premium Mensual')
+            ->assertSee('S/ 49.90')
+            ->assertSee('Premium Anual')
+            ->assertSee('Ahorra 10%')
+            ->assertSee(route('login'), false)
+            ->assertSee(route('register'), false)
+            ->assertSee('Iniciar sesión')
+            ->assertSee('Registrarse')
+            ->assertSee(route('politicas.privacidad'), false)
+            ->assertDontSee('Laravel')
+            ->assertDontSee('Ir al panel');
+    }
+
+    public function test_signed_in_users_see_a_link_to_the_panel(): void
+    {
+        $this->actingAs(User::factory()->create())
+            ->get('/')
+            ->assertOk()
+            ->assertSee('Ir al panel')
+            ->assertDontSee('Ya tengo cuenta');
+    }
+
+    public function test_document_codes_open_the_right_public_verification(): void
+    {
+        $user = User::factory()->admin()->create();
+        $rol = Rol::forceCreate(['id' => Rol::RECLUTADOR, 'nombre_rol' => 'Reclutador']);
+        $persona = Persona::create(['nombres' => 'Ana', 'apellidos' => 'Pérez', 'celular' => '987654321']);
+        $empleado = Empleado::create(['fk_persona' => $persona->id, 'fk_rol' => $rol->id]);
+        $requerimiento = Requerimiento::create([
+            'titulo' => 'Backend', 'fk_empleado' => $empleado->id, 'estado' => 'firmado', 'cantidad_vacantes' => 1,
+            'fk_departamento' => Departamento::create(['nombre_departamento' => 'TI'])->id,
+            'fk_modalidad' => Modalidad::create(['nombre_modalidad' => 'Remoto'])->id,
+        ]);
+
+        $hashFirma = hash('sha256', 'firma');
+        $hashActa = hash('sha256', 'acta');
+        FirmaRequerimiento::create(['fk_requerimiento' => $requerimiento->id, 'fk_user' => $user->id, 'hash' => $hashFirma]);
+        ActaContratacion::create(['fk_requerimiento' => $requerimiento->id, 'fk_user' => $user->id, 'hash' => $hashActa]);
+
+        $this->get(route('inicio.verificar', ['codigo' => ' '.strtoupper($hashFirma).' ']))
+            ->assertRedirect(route('requerimientos.verificar', ['hash' => $hashFirma]));
+
+        $this->get(route('inicio.verificar', ['codigo' => $hashActa]))
+            ->assertRedirect(route('postulaciones.verificarActa', ['hash' => $hashActa]));
+
+        $this->get(route('inicio.verificar', ['codigo' => hash('sha256', 'otro')]))
+            ->assertRedirect(url('/').'#verificar')
+            ->assertSessionHasErrorsIn('verificacion', ['codigo' => 'No encontramos ningún documento firmado con ese código.']);
+
+        $this->get(route('inicio.verificar', ['codigo' => 'abc']))
+            ->assertSessionHasErrorsIn('verificacion', ['codigo']);
+    }
+
+    public function test_login_uses_the_split_layout_without_the_logo_image(): void
+    {
+        config(['app.name' => 'Dinamite Team']);
+
+        $html = $this->get(route('login'))
+            ->assertOk()
+            ->assertSee('Bienvenido de nuevo')
+            ->assertSee('data-panel-marca', false)
+            ->assertSee('Dinamite Team')
+            ->assertSee('data-ver-contrasena', false)
+            ->assertSee('data-aviso-bloq-mayus', false)
+            ->assertSee('Ingresando…')
+            ->assertSee('Volver al inicio')
+            ->getContent();
+
+        $this->assertStringNotContainsString('images/logo.png', $html);
+    }
+
+    public function test_failed_login_message_is_in_spanish(): void
+    {
+        app()->setLocale('es');
+        User::factory()->create(['email' => 'ana@empresa.pe']);
+
+        $this->post(route('login'), ['email' => 'ana@empresa.pe', 'password' => 'incorrecta'])
+            ->assertSessionHasErrors(['email' => 'Estas credenciales no coinciden con nuestros registros.']);
+    }
+
+    public function test_privacy_policy_keeps_the_centered_layout(): void
+    {
+        $this->get(route('politicas.privacidad'))
+            ->assertOk()
+            ->assertSee('Política de Privacidad')
+            ->assertDontSee('data-panel-marca', false)
+            ->assertDontSee('images/logo.png', false);
+    }
+}

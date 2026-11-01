@@ -1,4 +1,4 @@
-<x-guest-layout card-width="max-w-3xl">
+<x-guest-layout card-width="max-w-3xl" :dividida="false">
     <div class="border-b border-stone-200 pb-6">
         <h1 class="text-xl font-semibold text-stone-900">Política de Privacidad</h1>
         <p class="mt-1 text-sm text-stone-500">
