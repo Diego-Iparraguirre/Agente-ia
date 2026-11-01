@@ -110,6 +110,15 @@ class User extends Authenticatable
     }
 
     /**
+     * Determine whether the user can administer the system settings
+     * (catalogs, AI integrations, security, data retention and audit log).
+     */
+    public function puedeAdministrarSistema(): bool
+    {
+        return $this->esAdmin();
+    }
+
+    /**
      * Determine whether the user has the admin role.
      */
     public function esAdmin(): bool

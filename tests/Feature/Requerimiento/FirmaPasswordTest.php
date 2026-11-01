@@ -166,5 +166,11 @@ class FirmaPasswordTest extends TestCase
         $this->assertSame(64, strlen($firma->hash));
         $this->assertSame('requerimientos/requerimiento_'.$requerimiento->id.'.pdf', $requerimiento->ruta_documento);
         Storage::disk('local')->assertExists($requerimiento->ruta_documento);
+        $this->assertDatabaseHas('auditoria', [
+            'accion' => 'requerimiento.firmado',
+            'fk_user' => $user->id,
+            'entidad' => 'Requerimiento',
+            'entidad_id' => $requerimiento->id,
+        ]);
     }
 }

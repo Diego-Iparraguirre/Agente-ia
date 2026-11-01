@@ -20,6 +20,7 @@ use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Tests\Concerns\ConPlanPremium;
 use Tests\TestCase;
@@ -454,6 +455,20 @@ class PostulacionTest extends TestCase
             ->assertOk()
             ->assertSee($completo->titulo)
             ->assertDontSee($firmado->titulo);
+    }
+
+    public function test_evaluated_panel_has_no_manual_refresh_button(): void
+    {
+        $requerimiento = $this->crearRequerimiento();
+        $this->crearPostulacion($requerimiento, OrigenCandidato::CV, Postulacion::ESTADO_EVALUADO);
+
+        $this->get(route('postulaciones.show', $requerimiento))
+            ->assertOk()
+            ->assertSee('Candidatos evaluados')
+            ->assertDontSee('refrescarPanel', false)
+            ->assertDontSee('Refrescar panel');
+
+        $this->assertFalse(Route::has('postulaciones.evaluados'));
     }
 
     public function test_requirements_directory_can_be_searched_by_title(): void

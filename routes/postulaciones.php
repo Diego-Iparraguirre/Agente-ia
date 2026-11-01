@@ -12,9 +12,6 @@ Route::get('/postulaciones/{requerimiento}', [PostulacionController::class, 'sho
 Route::get('/postulaciones/candidatos-externos/{candidato}', [PostulacionController::class, 'verCandidato'])
     ->name('postulaciones.candidato.show');
 
-Route::get('/postulaciones/{requerimiento}/evaluados', [PostulacionController::class, 'evaluados'])
-    ->name('postulaciones.evaluados');
-
 Route::post('/postulaciones/{requerimiento}/internos/{empleado}/avanzar', [PostulacionController::class, 'avanzarInterno'])
     ->name('postulaciones.internos.avanzar');
 

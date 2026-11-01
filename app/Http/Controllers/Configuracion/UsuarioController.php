@@ -77,6 +77,8 @@ class UsuarioController extends Controller
             return back()->with('warning', $aviso);
         }
 
+        auditar('usuario.rol', 'Cambió el rol de '.$usuario->nombreVisible().' a '.User::ROLES[$nuevoRol], $usuario);
+
         return back()->with('success', 'Rol de '.$usuario->nombreVisible().' actualizado a '.User::ROLES[$nuevoRol].'.');
     }
 
@@ -97,6 +99,12 @@ class UsuarioController extends Controller
 
             $activar = ! $usuario->estaActivo();
             $usuario->forceFill(['activo' => $activar])->save();
+
+            auditar(
+                $activar ? 'usuario.habilitado' : 'usuario.deshabilitado',
+                ($activar ? 'Habilitó' : 'Deshabilitó').' el acceso de '.$usuario->nombreVisible(),
+                $usuario
+            );
 
             if (! $activar) {
                 // Close the open sessions of the disabled account right away.

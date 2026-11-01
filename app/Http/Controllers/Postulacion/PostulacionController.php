@@ -134,19 +134,6 @@ class PostulacionController extends Controller
     }
 
     /**
-     * Refresh the consolidated panel of evaluated and hired candidates.
-     */
-    public function evaluados(Requerimiento $requerimiento): View
-    {
-        $requerimiento->load(['postulaciones.persona', 'postulaciones.candidato', 'postulaciones.origen']);
-
-        return view('postulaciones.partials.evaluados-contenido', [
-            'requerimiento' => $requerimiento,
-            ...$this->datosPanel($requerimiento),
-        ]);
-    }
-
-    /**
      * Register an active internal employee as an evaluated candidate.
      */
     public function avanzarInterno(Requerimiento $requerimiento, Empleado $empleado): RedirectResponse
@@ -457,7 +444,7 @@ class PostulacionController extends Controller
             $postulacion->update(['estado' => Postulacion::ESTADO_CONTRATADO]);
 
             if (($contratados + 1) >= $requerimiento->cantidad_vacantes) {
-                $requerimiento->update(['estado' => 'completo']);
+                $requerimiento->update(['estado' => 'completo', 'completado_at' => now()]);
             }
 
             return null;
@@ -466,6 +453,14 @@ class PostulacionController extends Controller
         if ($aviso !== null) {
             return back()->with('warning', $aviso);
         }
+
+        $postulacion->refresh()->load(['persona', 'candidato', 'requerimiento']);
+        auditar(
+            'postulacion.contratacion',
+            'Contrató a '.($postulacion->postulante()?->nombre_completo ?? 'un candidato').' para «'.$postulacion->requerimiento?->titulo.'»'
+                .($empleadoCreado ? ' y lo registró como empleado' : ''),
+            $postulacion
+        );
 
         return back()->with('success', $empleadoCreado
             ? 'Candidato contratado y registrado como empleado activo. El requerimiento se actualizó según las vacantes cubiertas.'
@@ -578,6 +573,8 @@ class PostulacionController extends Controller
 
             throw $excepcion;
         }
+
+        auditar('postulacion.acta_emitida', 'Emitió el acta de contratación de «'.$requerimiento->titulo.'»', $acta);
 
         return $acta;
     }

@@ -87,6 +87,13 @@ class PlanController extends Controller
         $venceAt = $pago->suscripcion->vence_at;
         $comprobante = $this->emisionComprobantes->emitir($pago, $receptor);
 
+        auditar(
+            'plan.pago',
+            'Pagó '.$plan->precioFormateado().' por '.$plan->nombre_plan.' ('.$pago->metodoEtiqueta().') · '
+                .($comprobante->esFactura() ? 'Factura ' : 'Boleta ').$comprobante->numero(),
+            $pago
+        );
+
         $mensaje = $esRenovacion
             ? 'Pago simulado confirmado ('.$pago->transaccion_id.'). El plan '.$plan->nombre_plan.' se renovó'
             : 'Pago simulado confirmado ('.$pago->transaccion_id.'). El plan '.$plan->nombre_plan.' ya está activo para toda la organización';
@@ -117,6 +124,8 @@ class PlanController extends Controller
             }
 
             $comprobante = $this->emisionComprobantes->emitir($pago->loadMissing('suscripcion.plan'), $empresa->datosReceptor());
+
+            auditar('plan.comprobante', 'Emitió el comprobante '.$comprobante->numero().' de un pago anterior', $comprobante);
         } elseif (! $comprobante->ruta_documento || ! Storage::disk('local')->exists($comprobante->ruta_documento)) {
             $this->emisionComprobantes->generarPdf($comprobante);
         }
@@ -140,6 +149,8 @@ class PlanController extends Controller
         }
 
         $this->planOrganizacion->volverAGratuito($request->user());
+
+        auditar('plan.gratuito', 'Cambió la organización al plan gratuito');
 
         return redirect()
             ->route('planes.index')

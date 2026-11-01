@@ -152,6 +152,7 @@ class CandidatoExternoTest extends TestCase
         $this->assertSame($postulacion->fk_persona, $candidato->fk_persona_contratada);
         $this->assertNotNull($candidato->contratado_at);
         $this->assertSame('completo', $requerimiento->fresh()->estado);
+        $this->assertDatabaseHas('auditoria', ['accion' => 'postulacion.contratacion', 'descripcion' => 'Contrató a Carla Externa para «Desarrollador Backend» y lo registró como empleado']);
 
         // Shown once, in its origin tab (CV), not duplicated among internal candidates.
         $html = $this->get(route('postulaciones.show', $requerimiento))->assertOk()->getContent();
@@ -175,6 +176,8 @@ class CandidatoExternoTest extends TestCase
         $this->actingAs(User::factory()->admin()->create())
             ->post(route('postulaciones.acta', $requerimiento), ['password' => 'password'])
             ->assertOk();
+
+        $this->assertDatabaseHas('auditoria', ['accion' => 'postulacion.acta_emitida']);
 
         $this->get(route('postulaciones.verificarActa', ActaContratacion::query()->firstOrFail()->hash))
             ->assertOk()
