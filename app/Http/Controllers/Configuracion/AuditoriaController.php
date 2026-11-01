@@ -15,7 +15,7 @@ class AuditoriaController extends Controller
 {
     public function index(Request $request): View
     {
-        abort_unless($request->user()->puedeGestionarUsuarios(), 403, 'Solo un administrador puede ver la auditoría.');
+        abort_unless($request->user()->puedeAdministrarSistema(), 403, 'Solo un administrador puede ver la auditoría.');
 
         $busqueda = mb_substr(trim((string) $request->query('q')), 0, 100);
         $categoria = array_key_exists((string) $request->query('categoria'), Auditoria::CATEGORIAS) ? (string) $request->query('categoria') : null;

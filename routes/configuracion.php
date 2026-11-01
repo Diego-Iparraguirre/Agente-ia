@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Configuracion\AuditoriaController;
+use App\Http\Controllers\Configuracion\CatalogoController;
 use App\Http\Controllers\Configuracion\ConfiguracionController;
 use App\Http\Controllers\Configuracion\UsuarioController;
 use Illuminate\Support\Facades\Route;
@@ -25,3 +26,22 @@ Route::patch('/configuracion/usuarios/{usuario}/estado', [UsuarioController::cla
 // Option "Auditoría" (read-only).
 Route::get('/configuracion/auditoria', [AuditoriaController::class, 'index'])
     ->name('configuracion.auditoria.index');
+
+// Option "Catálogos": departments, work modes and employee roles.
+Route::get('/configuracion/catalogos/{tipo?}', [CatalogoController::class, 'index'])
+    ->whereIn('tipo', ['departamentos', 'modalidades', 'roles'])
+    ->name('configuracion.catalogos.index');
+
+Route::post('/configuracion/catalogos/{tipo}', [CatalogoController::class, 'store'])
+    ->whereIn('tipo', ['departamentos', 'modalidades', 'roles'])
+    ->name('configuracion.catalogos.store');
+
+Route::patch('/configuracion/catalogos/{tipo}/{id}', [CatalogoController::class, 'update'])
+    ->whereIn('tipo', ['departamentos', 'modalidades', 'roles'])
+    ->whereNumber('id')
+    ->name('configuracion.catalogos.update');
+
+Route::delete('/configuracion/catalogos/{tipo}/{id}', [CatalogoController::class, 'destroy'])
+    ->whereIn('tipo', ['departamentos', 'modalidades', 'roles'])
+    ->whereNumber('id')
+    ->name('configuracion.catalogos.destroy');

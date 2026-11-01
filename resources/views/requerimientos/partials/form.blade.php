@@ -40,6 +40,9 @@
             <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
                 Faltan datos maestros (departamentos, modalidades o empleados). Regístralos antes de crear
                 requerimientos para poder completar todos los selectores.
+                @if (auth()->user()?->puedeAdministrarSistema())
+                    <a href="{{ route('configuracion.catalogos.index') }}" class="font-semibold underline underline-offset-2">Ir a Catálogos</a>
+                @endif
             </div>
         @endif
 
