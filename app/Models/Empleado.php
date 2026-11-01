@@ -45,6 +45,24 @@ class Empleado extends Model
         return $query->where('fk_rol', Rol::RECLUTADOR)->where('activo', true);
     }
 
+    /**
+     * Active employees whose mandatory data is missing (typically recently hired
+     * external candidates). Evaluated in PHP: the JSON skills rule is not portable in SQL.
+     *
+     * @return list<int>
+     */
+    public static function idsActivosIncompletos(): array
+    {
+        return self::query()
+            ->with('persona')
+            ->where('activo', true)
+            ->get()
+            ->filter(fn (self $empleado): bool => $empleado->persona === null || ! $empleado->persona->estaCompleta())
+            ->map(fn (self $empleado): int => (int) $empleado->getKey())
+            ->values()
+            ->all();
+    }
+
     public function persona(): BelongsTo
     {
         return $this->belongsTo(Persona::class, 'fk_persona');
