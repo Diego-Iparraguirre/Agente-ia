@@ -3,6 +3,7 @@
 use App\Http\Controllers\Configuracion\AuditoriaController;
 use App\Http\Controllers\Configuracion\CatalogoController;
 use App\Http\Controllers\Configuracion\ConfiguracionController;
+use App\Http\Controllers\Configuracion\IntegracionController;
 use App\Http\Controllers\Configuracion\UsuarioController;
 use Illuminate\Support\Facades\Route;
 
@@ -45,3 +46,13 @@ Route::delete('/configuracion/catalogos/{tipo}/{id}', [CatalogoController::class
     ->whereIn('tipo', ['departamentos', 'modalidades', 'roles'])
     ->whereNumber('id')
     ->name('configuracion.catalogos.destroy');
+
+// Option "Integraciones de IA" (n8n webhooks).
+Route::get('/configuracion/integraciones', [IntegracionController::class, 'index'])
+    ->name('configuracion.integraciones.index');
+
+Route::put('/configuracion/integraciones', [IntegracionController::class, 'update'])
+    ->name('configuracion.integraciones.update');
+
+Route::post('/configuracion/integraciones/probar', [IntegracionController::class, 'probar'])
+    ->name('configuracion.integraciones.probar');
