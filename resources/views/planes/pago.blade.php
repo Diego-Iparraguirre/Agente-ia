@@ -97,6 +97,7 @@
                     action="{{ route('planes.pago.confirmar', $plan) }}"
                     x-data="{
                         metodo: @js($metodoInicial),
+                        tipoDocumento: @js(old('tipo_documento', $empresa?->tipo_documento ?? 'RUC')),
                         enviando: false,
                         codigoDemo() {
                             const campo = this.$root.querySelector('input[name=codigo_operacion]:not([disabled])');
@@ -126,6 +127,66 @@
                 >
                     @csrf
                     <input type="hidden" name="metodo" x-bind:value="metodo" value="{{ $metodoInicial }}">
+
+                    <div class="space-y-4 border-b border-stone-200 px-6 py-5" data-datos-facturacion>
+                        <div class="flex flex-wrap items-start justify-between gap-2">
+                            <div>
+                                <h3 class="text-base font-semibold text-stone-900">Datos de facturación</h3>
+                                <p class="mt-0.5 text-xs text-stone-500">
+                                    {{ $empresa ? 'Precargados desde Configuración; puedes corregirlos antes de pagar.' : 'Se guardarán como datos de la empresa en Configuración.' }}
+                                </p>
+                            </div>
+                            <x-badge variant="info">
+                                <span x-text="tipoDocumento === 'RUC' ? 'Se emitirá Factura electrónica' : 'Se emitirá Boleta de venta electrónica'">Se emitirá Factura electrónica</span>
+                            </x-badge>
+                        </div>
+
+                        <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                            <div>
+                                <label for="tipo_documento" class="{{ $labelClass }}">Documento</label>
+                                <select id="tipo_documento" name="tipo_documento" x-model="tipoDocumento" class="{{ $inputClass }} pr-9">
+                                    <option value="RUC" @selected(old('tipo_documento', $empresa?->tipo_documento ?? 'RUC') === 'RUC')>RUC</option>
+                                    <option value="DNI" @selected(old('tipo_documento', $empresa?->tipo_documento) === 'DNI')>DNI</option>
+                                </select>
+                            </div>
+                            <div class="sm:col-span-2">
+                                <label for="numero_documento" class="{{ $labelClass }}">Número</label>
+                                <input id="numero_documento" name="numero_documento" type="text" inputmode="numeric" required
+                                    x-bind:maxlength="tipoDocumento === 'RUC' ? 11 : 8"
+                                    x-bind:placeholder="tipoDocumento === 'RUC' ? '20XXXXXXXXX' : '8 dígitos'"
+                                    value="{{ old('numero_documento', $empresa?->numero_documento) }}"
+                                    @class([$inputClass, $errorClass => $errors->has('numero_documento')])>
+                                <x-input-error :messages="$errors->get('numero_documento')" class="mt-1" />
+                            </div>
+                        </div>
+
+                        <div>
+                            <label for="razon_social" class="{{ $labelClass }}">
+                                <span x-text="tipoDocumento === 'RUC' ? 'Razón social' : 'Nombre completo'">Razón social</span>
+                            </label>
+                            <input id="razon_social" name="razon_social" type="text" maxlength="150" required
+                                value="{{ old('razon_social', $empresa?->razon_social) }}"
+                                @class([$inputClass, $errorClass => $errors->has('razon_social')])>
+                            <x-input-error :messages="$errors->get('razon_social')" class="mt-1" />
+                        </div>
+
+                        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                            <div>
+                                <label for="direccion" class="{{ $labelClass }}">Dirección</label>
+                                <input id="direccion" name="direccion" type="text" maxlength="255" required
+                                    value="{{ old('direccion', $empresa?->direccion) }}"
+                                    @class([$inputClass, $errorClass => $errors->has('direccion')])>
+                                <x-input-error :messages="$errors->get('direccion')" class="mt-1" />
+                            </div>
+                            <div>
+                                <label for="correo_facturacion" class="{{ $labelClass }}">Correo</label>
+                                <input id="correo_facturacion" name="correo" type="email" maxlength="100" required
+                                    value="{{ old('correo', $empresa?->correo) }}"
+                                    @class([$inputClass, $errorClass => $errors->has('correo')])>
+                                <x-input-error :messages="$errors->get('correo')" class="mt-1" />
+                            </div>
+                        </div>
+                    </div>
 
                     <div class="border-b border-stone-200 px-6 py-4">
                         <h3 class="text-base font-semibold text-stone-900">Método de pago</h3>

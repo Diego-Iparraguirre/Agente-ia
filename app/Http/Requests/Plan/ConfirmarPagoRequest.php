@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Plan;
 
+use App\Http\Requests\Configuracion\ReglasEmpresa;
 use App\Models\Pago;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -25,6 +26,7 @@ class ConfirmarPagoRequest extends FormRequest
     protected function prepareForValidation(): void
     {
         $this->merge([
+            ...ReglasEmpresa::normalizar($this->all()),
             'celular' => preg_replace('/\D+/', '', (string) $this->input('celular')) ?: null,
             'numero_tarjeta' => preg_replace('/\D+/', '', (string) $this->input('numero_tarjeta')) ?: null,
             'nombre_titular' => trim((string) $this->input('nombre_titular')) ?: null,
@@ -39,6 +41,9 @@ class ConfirmarPagoRequest extends FormRequest
         $billetera = [Pago::METODO_YAPE, Pago::METODO_PLIN];
 
         return [
+            // Billing data (receiver of the electronic receipt).
+            ...ReglasEmpresa::reglas($this->input('tipo_documento')),
+
             'metodo' => ['required', Rule::in(Pago::METODOS)],
 
             'celular' => [Rule::requiredIf(in_array($this->input('metodo'), $billetera, true)), 'nullable', 'regex:/^9\d{8}$/'],
@@ -71,6 +76,7 @@ class ConfirmarPagoRequest extends FormRequest
     public function attributes(): array
     {
         return [
+            ...ReglasEmpresa::atributos(),
             'metodo' => 'método de pago',
             'celular' => 'celular',
             'codigo_operacion' => 'código de operación',
@@ -107,6 +113,16 @@ class ConfirmarPagoRequest extends FormRequest
             'celular' => $celular,
             'referencia' => ucfirst($metodo).' •••• '.substr($celular, -3).' · Op. '.$this->validated('codigo_operacion'),
         ];
+    }
+
+    /**
+     * Billing data of the receiver of the electronic receipt.
+     *
+     * @return array{tipo_documento: string, numero_documento: string, razon_social: string, direccion: string, correo: string}
+     */
+    public function datosReceptor(): array
+    {
+        return $this->safe()->only(['tipo_documento', 'numero_documento', 'razon_social', 'direccion', 'correo']);
     }
 
     private function marcaTarjeta(string $numero): string

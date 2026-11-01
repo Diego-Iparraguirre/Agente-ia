@@ -6,6 +6,9 @@ use Illuminate\Support\Facades\Route;
 Route::get('/planes', [PlanController::class, 'index'])
     ->name('planes.index');
 
+Route::get('/planes/pagos/{pago}/comprobante', [PlanController::class, 'descargarComprobante'])
+    ->name('planes.comprobante');
+
 Route::post('/planes/gratuito', [PlanController::class, 'volverAGratuito'])
     ->name('planes.gratuito');
 

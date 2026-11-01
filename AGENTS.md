@@ -34,6 +34,8 @@ Todo módulo nuevo debe seguir exactamente este estándar. No se deben crear car
 
 El módulo de Requerimientos ya usa este esquema de forma parcial: requests en `app/Http/Requests/Requerimiento/`, controlador `RequerimientoController`, vistas en `resources/views/requerimientos/` con `partials/` y rutas en `routes/requerimientos.php`. Como deuda técnica, su test principal está en `tests/Feature/RequerimientoModuleTest.php` y debe migrarse a `tests/Feature/Requerimiento/`; los nuevos tests del módulo deben crearse ya en la carpeta correspondiente.
 
+El módulo de Configuración sigue el estándar completo: `app/Http/Controllers/Configuracion/ConfiguracionController.php`, `app/Http/Requests/Configuracion/` (reglas compartidas en `ReglasEmpresa`), vistas en `resources/views/configuracion/`, rutas en `routes/configuracion.php` y pruebas en `tests/Feature/Configuracion/`.
+
 El módulo de Planes sigue el estándar completo: `app/Http/Controllers/Plan/PlanController.php`, `app/Http/Requests/Plan/`, `app/Services/Plan/PlanOrganizacion.php`, vistas en `resources/views/planes/` con `partials/`, rutas en `routes/planes.php` y pruebas en `tests/Feature/Plan/` y `tests/Unit/Plan/`.
 
 El módulo de Empleados sigue el estándar completo: requests en `app/Http/Requests/Empleado/`, controlador en `app/Http/Controllers/Empleado/EmpleadoController.php`, vistas en `resources/views/empleados/` con `partials/`, rutas en `routes/empleados.php` y pruebas en `tests/Feature/Empleado/` y `tests/Unit/Empleado/`.
@@ -75,6 +77,8 @@ El módulo de Empleados sigue el estándar completo: requests en `app/Http/Reque
 - `FirmaRequerimiento` (`firma_requerimiento`): id, fk_requerimiento, fk_user, hash varchar(64) nullable, hash_archivo varchar(64) nullable, ip_origen varchar(45) nullable, timestamps. `belongsTo` Requerimiento, User. El accessor `codigo_hash` expone `hash` para el QR y la verificación pública.
 
 ### Planes y pagos
+- `Empresa` (`empresa`): perfil único de la organización y receptor de los comprobantes: tipo_documento enum(RUC, DNI), numero_documento, razon_social, direccion, correo, timestamps. `Empresa::actual()`, `guardarPerfil()`. Se edita en Configuración (`docs/configuracion/CONFIGURACION_SPEC.md`).
+- `Comprobante` (`comprobante`): factura (F001, receptor con RUC) o boleta (B001, receptor con DNI) de cada pago; fk_pago único, serie + correlativo únicos, copia de emisor y receptor, descripcion, op_gravada, igv, total (los precios incluyen IGV 18 %), hash, ruta_documento, hash_archivo, emitido_at. Lo emite `App\Services\Plan\EmisionComprobantes`; los datos del emisor están en `config/facturacion.php`.
 - `Plan` (`plan`): id, nombre_plan varchar(50), precio decimal(10,2), permite_agentes boolean nullable. `hasMany` Suscripcion.
 - `Suscripcion` (`suscripcion`): id, fk_user, fk_plan, estado boolean nullable, timestamps. `belongsTo` User, Plan; `hasMany` Pago.
 - `Pago` (`pago`): id, fk_suscripcion, monto decimal(10,2), metodo varchar(50) default 'yape', telefono_yape varchar(20) nullable, transaccion_id varchar(100) unique nullable, estado boolean nullable, timestamps. `belongsTo` Suscripcion.
