@@ -37,6 +37,14 @@
             'icono' => 'M13.19 8.688a4.5 4.5 0 011.242 7.244l-4.5 4.5a4.5 4.5 0 01-6.364-6.364l1.757-1.757m13.35-.622l1.757-1.757a4.5 4.5 0 00-6.364-6.364l-4.5 4.5a4.5 4.5 0 001.242 7.244',
         ],
         [
+            'clave' => 'retencion',
+            'titulo' => 'Retención de datos',
+            'descripcion' => 'Depurar candidatos no contratados',
+            'href' => route('configuracion.retencion.index'),
+            'visible' => auth()->user()?->puedeAdministrarSistema() === true,
+            'icono' => 'M20.25 7.5l-.625 10.632a2.25 2.25 0 01-2.247 2.118H6.622a2.25 2.25 0 01-2.247-2.118L3.75 7.5m6 4.125l2.25 2.25m0 0l2.25 2.25M12 13.875l2.25-2.25M12 13.875l-2.25 2.25M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125z',
+        ],
+        [
             'clave' => 'auditoria',
             'titulo' => 'Auditoría',
             'descripcion' => 'Quién hizo qué y cuándo',

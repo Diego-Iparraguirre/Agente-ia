@@ -444,7 +444,7 @@ class PostulacionController extends Controller
             $postulacion->update(['estado' => Postulacion::ESTADO_CONTRATADO]);
 
             if (($contratados + 1) >= $requerimiento->cantidad_vacantes) {
-                $requerimiento->update(['estado' => 'completo']);
+                $requerimiento->update(['estado' => 'completo', 'completado_at' => now()]);
             }
 
             return null;

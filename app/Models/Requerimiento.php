@@ -17,6 +17,7 @@ class Requerimiento extends Model
         'fk_empleado',
         'detalles',
         'estado',
+        'completado_at',
         'cantidad_vacantes',
         'fk_departamento',
         'fk_modalidad',
@@ -26,6 +27,7 @@ class Requerimiento extends Model
         'fecha_limite' => 'date',
         'detalles' => 'array',
         'cantidad_vacantes' => 'integer',
+        'completado_at' => 'datetime',
     ];
 
     public $timestamps = false;

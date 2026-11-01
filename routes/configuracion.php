@@ -4,6 +4,7 @@ use App\Http\Controllers\Configuracion\AuditoriaController;
 use App\Http\Controllers\Configuracion\CatalogoController;
 use App\Http\Controllers\Configuracion\ConfiguracionController;
 use App\Http\Controllers\Configuracion\IntegracionController;
+use App\Http\Controllers\Configuracion\RetencionController;
 use App\Http\Controllers\Configuracion\UsuarioController;
 use Illuminate\Support\Facades\Route;
 
@@ -56,3 +57,13 @@ Route::put('/configuracion/integraciones', [IntegracionController::class, 'updat
 
 Route::post('/configuracion/integraciones/probar', [IntegracionController::class, 'probar'])
     ->name('configuracion.integraciones.probar');
+
+// Option "Retención de datos" (manual purge of external candidates).
+Route::get('/configuracion/retencion', [RetencionController::class, 'index'])
+    ->name('configuracion.retencion.index');
+
+Route::put('/configuracion/retencion', [RetencionController::class, 'update'])
+    ->name('configuracion.retencion.update');
+
+Route::post('/configuracion/retencion/depurar', [RetencionController::class, 'depurar'])
+    ->name('configuracion.retencion.depurar');
