@@ -90,8 +90,8 @@ Las opciones que el usuario no puede usar no aparecen en el menú. Para agregar 
   - Ambas acciones quedan auditadas.
 
 ## 9. Retención de datos (`RetencionController`, servicio `RetencionDatos`)
-- **Plazo:** de 30 a 3650 días, 180 por defecto (ajuste `retencion.dias`). Se cuenta desde `requerimiento.completado_at`, que se fija al cubrir las vacantes; la migración lo rellenó para los requerimientos ya completos.
-- **Candidatos elegibles:** candidatos externos **nunca contratados** (`fk_persona_contratada` nulo) cuyas postulaciones están todas en requerimientos `completo` cerrados antes del plazo, sin ninguna contratada. Los empleados nunca se eliminan.
+- **Plazo:** de 30 a 3650 días, 180 por defecto (ajuste `retencion.dias`). Se cuenta desde el cierre del requerimiento: `finalizado_at` si fue finalizado, o si no `completado_at` (se fija al cubrir las vacantes; la migración lo rellenó para los requerimientos ya completos).
+- **Candidatos elegibles:** candidatos externos **nunca contratados** (`fk_persona_contratada` nulo) cuyas postulaciones están todas en requerimientos `completo` o `finalizado` cerrados antes del plazo, sin ninguna contratada ni liberada. Los empleados nunca se eliminan.
 - **Vista previa:** candidatos, postulaciones, archivos de CV y requerimientos afectados.
 - **Depuración manual:** se confirma con la contraseña (`current_password`). En una transacción elimina las postulaciones y los candidatos; después borra los CV (`cv_ruta` y `doc_solicitud`) de los discos `local` y `public`. Queda auditada (`datos.depuracion`).
 

@@ -6,7 +6,11 @@
     $nombre = $nombre ?? $postulacion->postulante()?->nombre_completo ?? 'este candidato';
     $conErrores = (string) old('liberar_id') === (string) $postulacion->id && $errors->liberacion->any();
     $motivoInicial = $conErrores ? (string) old('motivo') : '';
-    $requerimientoCompleto = $postulacion->requerimiento?->estado === 'completo';
+    $requerimiento = $postulacion->requerimiento;
+    $requerimientoCompleto = $requerimiento?->estaCompleto() === true;
+    // Releasing the last active hire for a "position ended" reason finalizes the requirement.
+    $esUltimoActivo = $requerimiento && $requerimiento->postulacionesContratadas()->count() === 1;
+    $reabrirInicial = $conErrores && old('reabrir_vacante') === '1';
     $campo = 'block w-full rounded-lg border-stone-300 bg-white py-2 px-3 text-sm text-stone-900 shadow-sm focus:border-amber-900 focus:ring-amber-900';
     $etiqueta = 'mb-1 block text-xs font-semibold uppercase tracking-wider text-stone-700';
 @endphp
@@ -33,11 +37,29 @@
             </ul>
         @endif
 
-        <div x-data="{ motivo: @js($motivoInicial) }" class="space-y-4">
+        <div
+            x-data="{
+                motivo: @js($motivoInicial),
+                reabrir: @js($reabrirInicial),
+                completo: @js($requerimientoCompleto),
+                ultimo: @js($esUltimoActivo),
+                elegir(valor) {
+                    this.motivo = valor;
+                    // Resignation or dismissal usually needs a replacement; a finished position never does.
+                    this.reabrir = this.completo && @js(\App\Services\Contratacion\LiberacionContratos::MOTIVOS_CON_REEMPLAZO).includes(valor);
+                },
+                get finaliza() {
+                    if (this.reabrir || ! this.ultimo) return false;
+                    if (this.motivo === 'requerimiento_finalizado') return true;
+                    return this.completo && ['fin_contrato', 'no_renovacion'].includes(this.motivo);
+                },
+            }"
+            class="space-y-4"
+        >
             <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                     <label for="motivo-{{ $postulacion->id }}" class="{{ $etiqueta }}">Motivo</label>
-                    <select id="motivo-{{ $postulacion->id }}" name="motivo" required x-model="motivo" class="{{ $campo }}">
+                    <select id="motivo-{{ $postulacion->id }}" name="motivo" required x-bind:value="motivo" x-on:change="elegir($event.target.value)" class="{{ $campo }}">
                         <option value="">Selecciona…</option>
                         @foreach (\App\Models\Postulacion::MOTIVOS_LIBERACION as $valor => $texto)
                             <option value="{{ $valor }}">{{ $texto }}</option>
@@ -67,13 +89,20 @@
             </div>
 
             <div class="space-y-2 rounded-lg border border-stone-200 bg-[#FAF7F2] px-3 py-3">
-                <label class="flex items-start gap-2 text-sm text-stone-700">
-                    <input type="checkbox" name="reabrir_vacante" value="1" @checked($requerimientoCompleto) @disabled(! $requerimientoCompleto) class="mt-0.5 rounded border-stone-300 text-amber-900 focus:ring-amber-900">
+                <label class="flex items-start gap-2 text-sm text-stone-700" x-bind:class="(! completo || motivo === 'requerimiento_finalizado') && 'opacity-50'">
+                    <input
+                        type="checkbox"
+                        name="reabrir_vacante"
+                        value="1"
+                        x-model="reabrir"
+                        x-bind:disabled="! completo || motivo === 'requerimiento_finalizado'"
+                        class="mt-0.5 rounded border-stone-300 text-amber-900 focus:ring-amber-900"
+                    >
                     <span>
-                        Reabrir la vacante
+                        Reabrir la vacante para un reemplazo
                         <span class="block text-xs text-stone-500">
                             {{ $requerimientoCompleto
-                                ? 'El requerimiento está completo: volverá a estar abierto para cubrir esta vacante.'
+                                ? 'El requerimiento está completo: volverá a "Firmado" para contratar a otra persona.'
                                 : 'El requerimiento sigue abierto: la vacante se libera automáticamente.' }}
                         </span>
                     </span>
@@ -95,6 +124,15 @@
                     </label>
                 @endif
             </div>
+
+            <p
+                x-show="finaliza"
+                style="display: none;"
+                class="rounded-lg border border-stone-300 bg-stone-100 px-3 py-2 text-xs text-stone-700"
+                data-aviso-finaliza
+            >
+                Es el último contratado activo: el requerimiento pasará a <strong>Finalizado</strong> y su proceso de postulación quedará cerrado. El acta emitida se conserva.
+            </p>
         </div>
     </x-slot>
 

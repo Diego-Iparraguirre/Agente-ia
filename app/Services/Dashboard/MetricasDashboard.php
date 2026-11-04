@@ -196,7 +196,7 @@ class MetricasDashboard
             [
                 'titulo' => 'Crea y firma tu primer requerimiento',
                 'descripcion' => 'Al firmarlo se abre su proceso de postulación.',
-                'hecho' => Requerimiento::query()->whereIn('estado', ['firmado', 'completo'])->exists(),
+                'hecho' => Requerimiento::query()->whereIn('estado', ['firmado', 'completo', Requerimiento::ESTADO_FINALIZADO])->exists(),
                 'enlace' => route('requerimientos.create'),
                 'accion' => 'Crear',
             ],
@@ -261,7 +261,8 @@ class MetricasDashboard
     public function tiempoContratacion(string $periodo): array
     {
         $dias = Requerimiento::query()
-            ->where('estado', 'completo')
+            ->whereIn('estado', ['completo', Requerimiento::ESTADO_FINALIZADO])
+            ->whereNotNull('completado_at')
             ->where('completado_at', '>=', $this->rango($periodo)['desde'])
             ->get(['id', 'completado_at'])
             ->map(function (Requerimiento $requerimiento): ?int {

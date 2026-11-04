@@ -236,6 +236,7 @@ Administrar el proceso de captación y evaluación de candidatos por requerimien
 - Solo se consideran empleados con `activo = 1`.
 - Un candidato contratado no puede degradarse ni volver a contratarse. Uno liberado queda como historial: no cambia de etapa ni se vuelve a contratar en el mismo requerimiento.
 - Solo las postulaciones `contratado` ocupan vacantes: liberar en un requerimiento `firmado` libera la vacante automáticamente.
+- Estado del requerimiento `finalizado`: ya no se necesita personal y el pipeline queda cerrado. Se llega con el botón "Finalizar" (admin) o al liberar al último contratado porque el puesto terminó. Detalle en `docs/contrataciones/CONTRATACIONES_SPEC.md` §7.
 - Al contratar la última vacante, el requerimiento pasa a `completo`.
 - El acta requiere `password => required|current_password`; una contraseña incorrecta devuelve `Contraseña incorrecta` y no crea registros ni archivos.
 - La suite `PostulacionTest` cubre cálculo de coincidencia, transiciones de estado, límite de vacantes, carga de CV con webhook n8n simulado (`Http::fake`), descarga autenticada del CV, filtros y firma del acta.

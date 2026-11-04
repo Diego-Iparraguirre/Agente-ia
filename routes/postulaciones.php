@@ -38,5 +38,8 @@ Route::match(['post', 'patch'], '/postulaciones/candidatos/{postulacion}/estado'
 Route::post('/postulaciones/candidatos/{postulacion}/contratar', [PostulacionController::class, 'contratar'])
     ->name('postulaciones.contratar');
 
+Route::post('/postulaciones/{requerimiento}/finalizar', [PostulacionController::class, 'finalizar'])
+    ->name('postulaciones.finalizar');
+
 Route::post('/postulaciones/{requerimiento}/acta', [PostulacionController::class, 'generarActa'])
     ->name('postulaciones.acta');

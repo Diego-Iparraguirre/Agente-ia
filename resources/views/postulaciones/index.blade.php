@@ -18,6 +18,7 @@
             'todos' => 'Todos',
             'firmado' => 'Firmados',
             'completo' => 'Completos',
+            'finalizado' => 'Finalizados',
         ];
     @endphp
 
@@ -102,6 +103,7 @@
                             'pendiente' => ['variante' => 'pending', 'etiqueta' => 'Pendiente'],
                             'firmado' => ['variante' => 'success', 'etiqueta' => 'Firmado'],
                             'completo' => ['variante' => 'info', 'etiqueta' => 'Completo'],
+                            'finalizado' => ['variante' => 'danger', 'etiqueta' => 'Finalizado'],
                         ];
                         $estadoRequerimiento = $estados[$requerimiento->estado] ?? ['variante' => 'pending', 'etiqueta' => ucfirst($requerimiento->estado)];
                         $contratados = (int) ($requerimiento->postulaciones_contratadas_count ?? 0);

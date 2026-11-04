@@ -14,6 +14,7 @@ use App\Models\Requerimiento;
 use App\Models\Rol;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class ContratacionTest extends TestCase
@@ -161,14 +162,147 @@ class ContratacionTest extends TestCase
         $this->assertNull($requerimiento->completado_at);
     }
 
-    public function test_without_reopen_a_completed_requirement_stays_closed(): void
+    public function test_releasing_the_last_hire_because_the_requirement_ended_finalizes_it(): void
     {
         $requerimiento = $this->crearRequerimiento(['cantidad_vacantes' => 1, 'estado' => 'completo', 'completado_at' => now()]);
         $postulacion = $this->crearPostulacion($requerimiento, Postulacion::ESTADO_CONTRATADO);
 
-        $this->post(route('contrataciones.liberar', $postulacion), ['motivo' => 'requerimiento_finalizado', 'fecha' => today()->toDateString()]);
+        // "Reopen" is ignored when the requirement itself ended.
+        $this->post(route('contrataciones.liberar', $postulacion), [
+            'motivo' => 'requerimiento_finalizado',
+            'fecha' => today()->toDateString(),
+            'reabrir_vacante' => '1',
+        ])->assertSessionHas('success', fn (string $mensaje): bool => str_contains($mensaje, 'quedó finalizado'));
+
+        $requerimiento->refresh();
+        $this->assertSame(Requerimiento::ESTADO_FINALIZADO, $requerimiento->estado);
+        $this->assertNotNull($requerimiento->finalizado_at);
+        $this->assertNotNull($requerimiento->completado_at);
+        $this->assertNotNull($requerimiento->avisoPipelineCerrado());
+    }
+
+    public function test_end_of_contract_finalizes_a_complete_requirement_only_when_nobody_remains(): void
+    {
+        $requerimiento = $this->crearRequerimiento(['cantidad_vacantes' => 2, 'estado' => 'completo', 'completado_at' => now()]);
+        $primera = $this->crearPostulacion($requerimiento, Postulacion::ESTADO_CONTRATADO, 'Uno', 'Primero');
+        $segunda = $this->crearPostulacion($requerimiento, Postulacion::ESTADO_CONTRATADO, 'Dos', 'Segundo');
+
+        $this->post(route('contrataciones.liberar', $primera), ['motivo' => 'fin_contrato', 'fecha' => today()->toDateString()]);
+        $this->assertSame('completo', $requerimiento->fresh()->estado);
+
+        $this->post(route('contrataciones.liberar', $segunda), ['motivo' => 'fin_contrato', 'fecha' => today()->toDateString()]);
+        $this->assertSame(Requerimiento::ESTADO_FINALIZADO, $requerimiento->fresh()->estado);
+    }
+
+    public function test_resignation_without_reopen_keeps_the_requirement_complete(): void
+    {
+        $requerimiento = $this->crearRequerimiento(['cantidad_vacantes' => 1, 'estado' => 'completo', 'completado_at' => now()]);
+        $postulacion = $this->crearPostulacion($requerimiento, Postulacion::ESTADO_CONTRATADO);
+
+        $this->post(route('contrataciones.liberar', $postulacion), ['motivo' => 'renuncia', 'fecha' => today()->toDateString()]);
 
         $this->assertSame('completo', $requerimiento->fresh()->estado);
+    }
+
+    public function test_end_of_contract_in_a_signed_requirement_keeps_it_recruiting(): void
+    {
+        $requerimiento = $this->crearRequerimiento(['cantidad_vacantes' => 2, 'estado' => 'firmado']);
+        $postulacion = $this->crearPostulacion($requerimiento, Postulacion::ESTADO_CONTRATADO);
+
+        $this->post(route('contrataciones.liberar', $postulacion), ['motivo' => 'fin_contrato', 'fecha' => today()->toDateString()]);
+
+        $this->assertSame('firmado', $requerimiento->fresh()->estado);
+    }
+
+    public function test_release_modal_does_not_preselect_reopening(): void
+    {
+        $requerimiento = $this->crearRequerimiento(['cantidad_vacantes' => 1, 'estado' => 'completo', 'completado_at' => now()]);
+        $this->crearPostulacion($requerimiento, Postulacion::ESTADO_CONTRATADO);
+
+        $html = $this->get(route('contrataciones.index'))->assertOk()->getContent();
+
+        $this->assertStringContainsString('reabrir: false', $html);
+        $this->assertStringContainsString('data-aviso-finaliza', $html);
+        $this->assertStringContainsString('Reabrir la vacante para un reemplazo', $html);
+    }
+
+    public function test_admin_can_finalize_a_requirement_and_release_its_hires(): void
+    {
+        $requerimiento = $this->crearRequerimiento(['cantidad_vacantes' => 2, 'estado' => 'firmado']);
+        $postulacion = $this->crearPostulacion($requerimiento, Postulacion::ESTADO_CONTRATADO, 'Fina', 'Lizada');
+        $evaluada = $this->crearPostulacion($requerimiento, Postulacion::ESTADO_EVALUADO, 'Eva', 'Luada');
+
+        // Recruiters see the pipeline but cannot finalize.
+        $this->get(route('postulaciones.show', $requerimiento))->assertDontSee('data-finalizar-requerimiento', false);
+        $this->post(route('postulaciones.finalizar', $requerimiento), ['liberar_contratados' => '1'])->assertForbidden();
+
+        $this->actingAs(User::factory()->admin()->create());
+        $this->get(route('postulaciones.show', $requerimiento))->assertSee('data-finalizar-requerimiento', false);
+
+        $this->post(route('postulaciones.finalizar', $requerimiento), ['liberar_contratados' => '1'])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertSame(Requerimiento::ESTADO_FINALIZADO, $requerimiento->fresh()->estado);
+        $postulacion->refresh();
+        $this->assertSame(Postulacion::ESTADO_LIBERADO, $postulacion->estado);
+        $this->assertSame('requerimiento_finalizado', $postulacion->motivo_liberacion);
+        $this->assertSame(Postulacion::ESTADO_EVALUADO, $evaluada->fresh()->estado);
+        $this->assertTrue(Auditoria::query()->where('accion', 'requerimiento.finalizacion')->exists());
+
+        // The pipeline is closed and the requirement shows as finalized.
+        $this->post(route('postulaciones.contratar', $evaluada))->assertSessionHas('warning');
+        $this->get(route('postulaciones.show', $requerimiento))
+            ->assertSee('Finalizado')
+            ->assertDontSee('data-finalizar-requerimiento', false);
+        $this->get(route('postulaciones.index', ['estado' => 'finalizado']))->assertSee($requerimiento->titulo);
+
+        // It cannot be finalized twice.
+        $this->post(route('postulaciones.finalizar', $requerimiento))->assertSessionHas('warning');
+    }
+
+    public function test_finalizing_without_releasing_keeps_the_hires_active(): void
+    {
+        $requerimiento = $this->crearRequerimiento(['estado' => 'completo', 'completado_at' => now()]);
+        $postulacion = $this->crearPostulacion($requerimiento, Postulacion::ESTADO_CONTRATADO);
+
+        $this->actingAs(User::factory()->admin()->create());
+        $this->post(route('postulaciones.finalizar', $requerimiento))->assertSessionHas('success');
+
+        $this->assertSame(Requerimiento::ESTADO_FINALIZADO, $requerimiento->fresh()->estado);
+        $this->assertSame(Postulacion::ESTADO_CONTRATADO, $postulacion->fresh()->estado);
+    }
+
+    public function test_the_closing_act_stays_downloadable_after_finalizing(): void
+    {
+        Storage::fake('local');
+        $requerimiento = $this->crearRequerimiento(['cantidad_vacantes' => 1, 'estado' => 'completo', 'completado_at' => now()]);
+        $this->crearPostulacion($requerimiento, Postulacion::ESTADO_CONTRATADO, 'Acta', 'Conservada');
+
+        $this->actingAs(User::factory()->admin()->create());
+        $this->post(route('postulaciones.acta', $requerimiento), ['password' => 'password', 'origen' => 'acta'])->assertOk();
+        $acta = ActaContratacion::query()->firstOrFail();
+
+        $this->post(route('postulaciones.finalizar', $requerimiento), ['liberar_contratados' => '1'])->assertSessionHas('success');
+
+        // Even if the PDF is missing, it is rebuilt from the act's copy (the hire is now released).
+        Storage::disk('local')->delete($acta->ruta_documento);
+        $this->post(route('postulaciones.acta', $requerimiento), ['password' => 'password', 'origen' => 'acta'])
+            ->assertOk()
+            ->assertDownload('acta_requerimiento_'.$requerimiento->id.'.pdf');
+
+        $this->assertSame(1, ActaContratacion::query()->count());
+        $this->get(route('postulaciones.verificarActa', ['hash' => $acta->hash]))->assertSee('Acta Conservada');
+    }
+
+    public function test_pending_requirements_cannot_be_finalized(): void
+    {
+        $requerimiento = $this->crearRequerimiento(['estado' => 'pendiente']);
+
+        $this->actingAs(User::factory()->admin()->create());
+        $this->post(route('postulaciones.finalizar', $requerimiento))->assertSessionHas('warning');
+
+        $this->assertSame('pendiente', $requerimiento->fresh()->estado);
     }
 
     public function test_disable_option_deactivates_the_employee(): void

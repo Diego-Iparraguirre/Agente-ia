@@ -24,7 +24,7 @@ Mostrar de un vistazo el estado del reclutamiento de la organización y lo que r
 | Próximos a vencer | Hasta 5 requerimientos firmados con fecha límite, de la más cercana a la más lejana (los vencidos primero), con barra de avance de vacantes e insignia "Venció hace N días", "Vence hoy" o "En N días". | Todos |
 | Embudo del reclutamiento | Postulaciones recibidas en el periodo: Postulantes → Evaluados (incluye contratados) → Contratados, con su porcentaje sobre los postulantes. Barras horizontales de un solo color. | Todos |
 | Efectividad por origen | Internos, CV y LinkedIn: postulantes (tono claro) y contratados (tono oscuro superpuesto, porque son un subconjunto), con leyenda y etiquetas directas. | Todos |
-| Tiempo de contratación | Promedio de días entre la primera firma del requerimiento y `completado_at`, para los requerimientos completados en el periodo, con el mínimo, el máximo y la cantidad de cerrados. | Todos |
+| Tiempo de contratación | Promedio de días entre la primera firma del requerimiento y `completado_at`, para los requerimientos completados en el periodo (incluidos los que después se finalizaron), con el mínimo, el máximo y la cantidad de cerrados. | Todos |
 | Actividad reciente | Las últimas 8 entradas de la auditoría, con el enlace "Ver todo". | Solo admin (`puedeAdministrarSistema()`) |
 
 ## 5. Reglas

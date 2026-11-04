@@ -91,12 +91,14 @@ class ContratacionController extends Controller
             'postulacion.liberacion',
             'Liberó a '.$nombre.' del requerimiento «'.($postulacion->requerimiento?->titulo ?? '—').'» ('.$postulacion->motivoLiberacionEtiqueta().')'
                 .($resultado['vacante_reabierta'] ? '; reabrió la vacante' : '')
+                .($resultado['requerimiento_finalizado'] ? '; el requerimiento quedó finalizado' : '')
                 .($resultado['empleado_deshabilitado'] ? '; deshabilitó al empleado' : '').'.',
             $postulacion,
         );
 
         $mensaje = $nombre.' fue liberado.';
         $mensaje .= $resultado['vacante_reabierta'] ? ' El requerimiento volvió a estar abierto para cubrir la vacante.' : '';
+        $mensaje .= $resultado['requerimiento_finalizado'] ? ' Era el último contratado activo: el requerimiento quedó finalizado.' : '';
         $mensaje .= $resultado['empleado_deshabilitado'] ? ' El empleado quedó deshabilitado.' : '';
 
         return back()->with('success', $mensaje);

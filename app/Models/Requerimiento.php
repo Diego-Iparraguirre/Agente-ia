@@ -18,6 +18,7 @@ class Requerimiento extends Model
         'detalles',
         'estado',
         'completado_at',
+        'finalizado_at',
         'cantidad_vacantes',
         'fk_departamento',
         'fk_modalidad',
@@ -28,7 +29,13 @@ class Requerimiento extends Model
         'detalles' => 'array',
         'cantidad_vacantes' => 'integer',
         'completado_at' => 'datetime',
+        'finalizado_at' => 'datetime',
     ];
+
+    /**
+     * The cycle ended and the staff is no longer needed (pipeline closed for good).
+     */
+    public const ESTADO_FINALIZADO = 'finalizado';
 
     public $timestamps = false;
 
@@ -90,6 +97,19 @@ class Requerimiento extends Model
         return $this->estado === 'completo';
     }
 
+    public function estaFinalizado(): bool
+    {
+        return $this->estado === self::ESTADO_FINALIZADO;
+    }
+
+    /**
+     * Whether it can be finalized by hand: signed (recruiting) or complete.
+     */
+    public function puedeFinalizarse(): bool
+    {
+        return in_array($this->estado, ['firmado', 'completo'], true);
+    }
+
     /**
      * Warning message when the recruitment pipeline is closed, or null when it is open.
      * The pipeline only accepts changes while the requirement is signed and has open vacancies.
@@ -99,6 +119,7 @@ class Requerimiento extends Model
         return match ($this->estado) {
             'firmado' => null,
             'completo' => 'El requerimiento ya cubrió todas sus vacantes. El proceso de postulación está cerrado.',
+            self::ESTADO_FINALIZADO => 'El requerimiento fue finalizado: ya no se necesita personal. El proceso de postulación está cerrado.',
             default => 'El requerimiento aún no está firmado. Debe aprobarse y firmarse antes de registrar postulaciones.',
         };
     }
