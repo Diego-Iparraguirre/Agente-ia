@@ -688,11 +688,21 @@ class PostulacionController extends Controller
         $habilidadesRequeridas = $requerimiento->habilidadesTecnicas();
         $postulaciones = $requerimiento->postulaciones->keyBy('fk_persona');
 
+        // Active hires of these people in OTHER requirements (shown in gray: already assigned).
+        $contratadoEn = Postulacion::query()
+            ->with('requerimiento:id,titulo')
+            ->where('estado', Postulacion::ESTADO_CONTRATADO)
+            ->where('fk_requerimiento', '!=', $requerimiento->getKey())
+            ->whereNotNull('fk_persona')
+            ->get()
+            ->groupBy('fk_persona')
+            ->map(fn ($grupo) => $grupo->map(fn (Postulacion $p): string => (string) $p->requerimiento?->titulo)->filter()->values()->all());
+
         $candidatos = Empleado::query()
             ->with(['persona', 'rol'])
             ->where('activo', true)
             ->get()
-            ->map(function (Empleado $empleado) use ($habilidadesRequeridas, $postulaciones): ?array {
+            ->map(function (Empleado $empleado) use ($habilidadesRequeridas, $postulaciones, $contratadoEn): ?array {
                 $persona = $empleado->persona;
                 $postulacion = $persona ? $postulaciones->get($persona->getKey()) : null;
 
@@ -705,6 +715,7 @@ class PostulacionController extends Controller
                     'empleado' => $empleado,
                     'persona' => $persona,
                     'postulacion' => $postulacion,
+                    'contratadoEn' => $contratadoEn->get($persona->getKey(), []),
                     ...$this->coincidencia->calcular($habilidadesRequeridas, $persona->habilidadesTecnicas()),
                 ];
             })
@@ -712,7 +723,11 @@ class PostulacionController extends Controller
             ->values()
             ->all();
 
-        return $this->ordenarCandidatos($candidatos);
+        // Internal candidates are always ordered by skills match, then by name.
+        usort($candidatos, fn (array $a, array $b): int => $b['porcentaje'] <=> $a['porcentaje']
+            ?: strcasecmp($a['persona']->nombre_completo, $b['persona']->nombre_completo));
+
+        return $candidatos;
     }
 
     /**
