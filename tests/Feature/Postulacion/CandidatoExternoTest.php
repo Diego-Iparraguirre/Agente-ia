@@ -64,7 +64,7 @@ class CandidatoExternoTest extends TestCase
         $personasAntes = Persona::count();
 
         Http::fake([
-            'n8n.test/webhook/cv' => Http::response(['nombres' => 'María', 'apellidos' => 'López', 'correo' => 'maria@example.com', 'habilidades_tecnicas' => ['PHP']]),
+            'n8n.test/webhook/cv' => Http::response(['nombres' => 'María', 'apellidos' => 'López', 'correo' => 'maria@example.com', 'celular' => '+51 987 654 321', 'habilidades_tecnicas' => ['PHP']]),
             'n8n.test/webhook/linkedin' => Http::response(['candidatos' => [
                 ['nombre' => 'Lucía Vega Ramos', 'linkedin_url' => 'https://pe.linkedin.com/in/lucia'],
             ]]),
@@ -82,6 +82,7 @@ class CandidatoExternoTest extends TestCase
         $cv = CandidatoExterno::query()->where('correo', 'maria@example.com')->firstOrFail();
         $this->assertNotNull($cv->cv_ruta);
         $this->assertSame(['PHP'], $cv->habilidadesTecnicas());
+        $this->assertSame('987654321', $cv->celular);
 
         $linkedin = CandidatoExterno::query()->where('enlace_linkedin', 'https://pe.linkedin.com/in/lucia')->firstOrFail();
         $this->assertSame('Lucía Vega Ramos', $linkedin->nombre_completo);

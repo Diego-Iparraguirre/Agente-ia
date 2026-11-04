@@ -401,6 +401,44 @@ class EmpleadoTest extends TestCase
             ->assertDontSee('Registro incompleto.');
     }
 
+    public function test_phone_with_country_code_is_saved_as_nine_digits_without_truncation(): void
+    {
+        $rol = Rol::create(['nombre_rol' => 'Colaborador']);
+        $empleado = $this->crearEmpleado($rol, ['celular' => '+51987654321']);
+
+        // The edit form shows the normalized number instead of a truncated one.
+        $this->get(route('empleados.edit', $empleado))
+            ->assertOk()
+            ->assertSee('value="987654321"', false)
+            ->assertDontSee('value="519876543"', false);
+
+        $this->put(route('empleados.update', $empleado), [
+            'nombres' => 'Ana', 'apellidos' => 'Pérez', 'celular' => '+51 912 345 678', 'correo' => 'ana@gmail.com',
+            'fk_rol' => $rol->id, 'habilidades_tecnicas' => '["PHP"]', 'habilidades_blandas' => '["Liderazgo"]',
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame('912345678', $empleado->fresh()->persona->celular);
+
+        // A number that is still invalid after normalization is rejected, not cut.
+        $this->put(route('empleados.update', $empleado), [
+            'nombres' => 'Ana', 'apellidos' => 'Pérez', 'celular' => '+51 912 345', 'correo' => 'ana@gmail.com',
+            'fk_rol' => $rol->id, 'habilidades_tecnicas' => '["PHP"]', 'habilidades_blandas' => '["Liderazgo"]',
+        ])->assertSessionHasErrors(['celular' => 'El celular debe tener 9 dígitos (se acepta con +51).']);
+
+        $this->assertSame('912345678', $empleado->fresh()->persona->celular);
+    }
+
+    public function test_email_message_explains_the_domain_requirement(): void
+    {
+        $rol = Rol::create(['nombre_rol' => 'Colaborador']);
+        $empleado = $this->crearEmpleado($rol);
+
+        $this->put(route('empleados.update', $empleado), [
+            'nombres' => 'Ana', 'apellidos' => 'Pérez', 'celular' => '987654321', 'correo' => 'correo-sin-arroba',
+            'fk_rol' => $rol->id, 'habilidades_tecnicas' => '["PHP"]', 'habilidades_blandas' => '["Liderazgo"]',
+        ])->assertSessionHasErrors(['correo' => 'Ingresa un correo válido cuyo dominio reciba correos (por ejemplo @gmail.com o el de tu empresa). Los dominios de ejemplo como @example.com no se aceptan.']);
+    }
+
     public function test_all_employee_fields_are_mandatory(): void
     {
         $rol = Rol::create(['nombre_rol' => 'Colaborador']);

@@ -19,6 +19,7 @@ use App\Models\Rol;
 use App\Services\Postulacion\CoincidenciaHabilidades;
 use App\Services\Postulacion\NormalizadorCandidatos;
 use App\Services\Postulacion\RegistroCandidatosExternos;
+use App\Support\Telefono;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
@@ -478,7 +479,7 @@ class PostulacionController extends Controller
         $persona = $candidato->personaContratada ?? Persona::create([
             'nombres' => $candidato->nombres,
             'apellidos' => $candidato->apellidos,
-            'celular' => $candidato->celular,
+            'celular' => Telefono::normalizar($candidato->celular),
             'correo' => $candidato->correo,
             'habilidades' => $candidato->habilidades,
         ]);

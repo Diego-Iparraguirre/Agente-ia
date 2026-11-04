@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Empleado;
 
+use App\Support\Telefono;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -20,6 +21,11 @@ class UpdateEmpleadoRequest extends FormRequest
      */
     protected function prepareForValidation(): void
     {
+        // +51 987 654 321 → 987654321 (never truncated: invalid numbers keep their digits).
+        if ($this->has('celular')) {
+            $this->merge(['celular' => Telefono::normalizar((string) $this->input('celular'))]);
+        }
+
         foreach (['habilidades_tecnicas', 'habilidades_blandas'] as $campo) {
             $valor = $this->input($campo);
 
@@ -73,7 +79,8 @@ class UpdateEmpleadoRequest extends FormRequest
         return [
             'nombres.not_in' => 'Ingresa los nombres reales del empleado.',
             'apellidos.not_in' => 'Ingresa los apellidos reales del empleado.',
-            'celular.regex' => 'El celular debe tener exactamente 9 dígitos.',
+            'celular.regex' => 'El celular debe tener 9 dígitos (se acepta con +51).',
+            'correo.email' => 'Ingresa un correo válido cuyo dominio reciba correos (por ejemplo @gmail.com o el de tu empresa). Los dominios de ejemplo como @example.com no se aceptan.',
             'correo.required' => 'El correo es obligatorio.',
             'habilidades_tecnicas.required' => 'Registra al menos una habilidad técnica.',
             'habilidades_tecnicas.min' => 'Registra al menos una habilidad técnica.',

@@ -4,6 +4,7 @@ namespace App\Http\Requests\Plan;
 
 use App\Http\Requests\Configuracion\ReglasEmpresa;
 use App\Models\Pago;
+use App\Support\Telefono;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -27,7 +28,7 @@ class ConfirmarPagoRequest extends FormRequest
     {
         $this->merge([
             ...ReglasEmpresa::normalizar($this->all()),
-            'celular' => preg_replace('/\D+/', '', (string) $this->input('celular')) ?: null,
+            'celular' => Telefono::normalizar((string) $this->input('celular')),
             'numero_tarjeta' => preg_replace('/\D+/', '', (string) $this->input('numero_tarjeta')) ?: null,
             'nombre_titular' => trim((string) $this->input('nombre_titular')) ?: null,
         ]);
