@@ -106,7 +106,7 @@ class DashboardTest extends TestCase
     {
         $requerimiento = $this->requerimiento($this->reclutador(), 'firmado', vacantes: 5);
         $antigua = $this->postulacion($requerimiento, OrigenCandidato::CV, Postulacion::ESTADO_CONTRATADO);
-        Postulacion::query()->whereKey($antigua->id)->update(['created_at' => now()->subDays(60), 'updated_at' => now()->subDays(60)]);
+        Postulacion::query()->whereKey($antigua->id)->update(['created_at' => now()->subDays(60), 'updated_at' => now()->subDays(60), 'contratado_at' => now()->subDays(60)]);
 
         $metricas = app(MetricasDashboard::class);
 

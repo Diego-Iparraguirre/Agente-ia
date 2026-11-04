@@ -39,6 +39,7 @@
             $contratado = $postulacion?->estaContratada() === true;
             $contratadoEn = $contratado ? [] : ($candidato['contratadoEn'] ?? []);
             $enOtro = $contratadoEn !== [];
+            $liberado = $postulacion?->estaLiberada() === true;
             $porcentaje = (int) $candidato['porcentaje'];
             $varianteMatch = $porcentaje >= 70 ? 'success' : ($porcentaje >= 40 ? 'info' : 'pending');
             $contexto = ['from' => 'postulaciones', 'requerimiento' => $requerimiento->id];
@@ -51,11 +52,16 @@
             $subtitulo = $origen === 'internos'
                 ? ($candidato['empleado']->rol?->nombre_rol ?? 'Personal interno').($enOtro ? ' · Contratado' : '')
                 : 'Postuló el '.($postulacion->fec_postulacion?->format('d/m/Y') ?? '—');
+
+            if ($liberado) {
+                $subtitulo = 'Liberado · '.($postulacion->motivoLiberacionEtiqueta() ?? 'Sin motivo').' · '.($postulacion->liberado_at?->format('d/m/Y') ?? '—');
+            }
         @endphp
 
         <tr
-            @class(['!bg-emerald-50 hover:!bg-emerald-100/70' => $contratado, '!bg-stone-100 hover:!bg-stone-200/70' => $enOtro])
+            @class(['!bg-emerald-50 hover:!bg-emerald-100/70' => $contratado, '!bg-stone-100 hover:!bg-stone-200/70' => $enOtro, 'opacity-60' => $liberado])
             @if ($contratado) data-contratado title="Contratado para este requerimiento" @endif
+            @if ($liberado) data-liberado title="Liberado de este requerimiento" @endif
             @if ($enOtro) data-contratado-otro title="Contratado en «{{ implode('», «', $contratadoEn) }}»" @endif
         >
             <td @class(['px-6 py-4', 'border-l-4 border-emerald-600' => $contratado, 'border-l-4 border-stone-400' => $enOtro])>
@@ -110,8 +116,8 @@
                         </x-button>
                     @endif
 
-                    @if ($contratado)
-                        {{-- Hired: no state action; the highlighted row identifies it. --}}
+                    @if ($contratado || $liberado)
+                        {{-- Hired or released: no state action; the row itself identifies it. --}}
                     @elseif ($postulacion?->estaEvaluada())
                         <form method="POST" action="{{ route('postulaciones.cambiarEstado', $postulacion) }}">
                             @csrf

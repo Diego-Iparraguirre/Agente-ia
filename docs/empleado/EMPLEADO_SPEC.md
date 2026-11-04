@@ -12,8 +12,8 @@ Gestionar el ciclo de vida del personal corporativo mediante un CRUD modular con
    - `id`: Clave primaria autoincremental.
    - `nombres`: `varchar(150)`, obligatorio.
    - `apellidos`: `varchar(150)`, obligatorio.
-   - `celular`: `varchar(20)`, obligatorio (validado a 9 dígitos numéricos).
-   - `correo`: `varchar(100)`, opcional / nullable (validado con formato email RFC/con `@`).
+   - `celular`: `varchar(20)`, obligatorio. Se guarda **normalizado a 9 dígitos** con `App\Support\Telefono::normalizar()`: quita espacios y símbolos y el prefijo de Perú (`+51`, `0051`). Se aplica también a los celulares que llegan desde CV/LinkedIn y al pago con Yape/Plin.
+   - `correo`: `varchar(100)`, opcional / nullable. Se valida con `email:rfc,dns`: el dominio debe poder recibir correos, por eso dominios de ejemplo como `@example.com` se rechazan con un mensaje explícito.
    - `habilidades`: `json`, nullable. Estructura esperada:
      ```json
      {
@@ -101,7 +101,7 @@ Implementado mediante Alpine.js (`x-data="{ paso: 1, ... }"`) para transición f
 - **Campos:**
   - **Nombres:** Input de texto, obligatorio, máximo 150 caracteres.
   - **Apellidos:** Input de texto, obligatorio, máximo 150 caracteres.
-  - **Celular:** Input numérico, obligatorio, exactamente 9 dígitos (`pattern="[0-9]{9}"`, `maxlength="9"`).
+  - **Celular:** obligatorio, 9 dígitos. Acepta el número con código de país (`+51 987 654 321`): se normaliza al salir del campo y al guardar, sin recortar dígitos (`inputmode="tel"`, `maxlength="20"`).
   - **Correo:** Input de tipo `email`, obligatorio formato válido con `@`.
 - **Botón de navegación:** `<x-button variant="primary" @click="validarPaso1()">Siguiente</x-button>`. Valida que los campos no estén vacíos y cumplan formato antes de pasar a `paso = 2`.
 
@@ -148,7 +148,7 @@ Ubicación: `app/Http/Requests/Empleado/`.
 return [
     'nombres' => ['required', 'string', 'max:150'],
     'apellidos' => ['required', 'string', 'max:150'],
-    'celular' => ['required', 'regex:/^[0-9]{9}$/'],
+    'celular' => ['required', 'regex:/^[0-9]{9}$/'], // tras Telefono::normalizar() en prepareForValidation
     'correo' => ['nullable', 'email:rfc,dns', 'max:100'],
     'fk_rol' => ['required', 'exists:rol,id'],
     'habilidades_tecnicas' => ['nullable', 'array'],

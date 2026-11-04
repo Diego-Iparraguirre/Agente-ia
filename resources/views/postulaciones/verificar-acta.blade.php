@@ -1,9 +1,16 @@
 @php
     $requerimiento = $acta?->requerimiento;
-    $contratados = $requerimiento?->postulaciones
+    // The act shows who was hired when it was issued (its stored copy), not the current state.
+    $contratados = collect($acta?->contratados ?? $requerimiento?->postulaciones
         ?->filter(fn ($postulacion) => $postulacion->estado === 'contratado')
         ->sortBy('id')
-        ->values() ?? collect();
+        ->map(fn ($postulacion) => [
+            'nombre' => $postulacion->postulante()?->nombre_completo ?? 'Candidato sin nombre',
+            'correo' => $postulacion->postulante()?->correo,
+            'origen' => $postulacion->origen?->nombre_origen,
+        ])
+        ->values()
+        ->all() ?? []);
     $codigo = $requerimiento
         ? 'ACT-'.str_pad((string) $requerimiento->id, 5, '0', STR_PAD_LEFT)
         : null;
@@ -97,15 +104,15 @@
                             <h3 class="text-[11px] font-semibold uppercase tracking-wider text-stone-500">Candidatos contratados</h3>
 
                             <div class="mt-3 divide-y divide-stone-100">
-                                @forelse ($contratados as $postulacion)
+                                @forelse ($contratados as $contratado)
                                     <div class="flex items-center justify-between gap-4 py-3">
                                         <div class="min-w-0">
-                                            <p class="truncate text-sm font-medium text-stone-900">{{ $postulacion->postulante()?->nombre_completo ?? 'Candidato sin nombre' }}</p>
+                                            <p class="truncate text-sm font-medium text-stone-900">{{ $contratado['nombre'] ?? 'Candidato sin nombre' }}</p>
                                             <p class="mt-0.5 text-xs text-stone-500">
-                                                {{ $postulacion->postulante()?->correo ?: 'Sin correo registrado' }}
+                                                {{ ($contratado['correo'] ?? null) ?: 'Sin correo registrado' }}
                                             </p>
                                         </div>
-                                        <x-badge variant="success">{{ $postulacion->origen?->nombre_origen ?? 'Candidato' }}</x-badge>
+                                        <x-badge variant="success">{{ ($contratado['origen'] ?? null) ?: 'Candidato' }}</x-badge>
                                     </div>
                                 @empty
                                     <p class="py-3 text-sm text-stone-500">Sin candidatos contratados registrados.</p>

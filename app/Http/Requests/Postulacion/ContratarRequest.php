@@ -26,6 +26,7 @@ class ContratarRequest extends FormRequest
     {
         return [
             'fk_rol' => [Rule::requiredIf(fn (): bool => $this->requiereEmpleadoNuevo()), 'nullable', 'integer', 'exists:rol,id'],
+            'fin_contrato' => ['nullable', 'date', 'after_or_equal:today'],
         ];
     }
 
@@ -37,6 +38,8 @@ class ContratarRequest extends FormRequest
         return [
             'fk_rol.required' => 'Selecciona el rol del nuevo empleado para contratar al candidato externo.',
             'fk_rol.exists' => 'El rol seleccionado no es válido.',
+            'fin_contrato.date' => 'La fecha de fin de contrato no es válida.',
+            'fin_contrato.after_or_equal' => 'La fecha de fin de contrato no puede ser anterior a hoy.',
         ];
     }
 

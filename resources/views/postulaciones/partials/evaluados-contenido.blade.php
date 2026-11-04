@@ -76,8 +76,8 @@
                                         :action="route('postulaciones.contratar', $postulacion)"
                                         trigger-size="sm"
                                     >
-                                        @if ($nuevoEmpleado)
-                                            <x-slot name="body">
+                                        <x-slot name="body">
+                                            @if ($nuevoEmpleado)
                                                 <div class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
                                                     Es un candidato externo: al contratarlo se registrará como empleado activo.
                                                 </div>
@@ -96,8 +96,21 @@
                                                         @endforeach
                                                     </select>
                                                 </div>
-                                            </x-slot>
-                                        @endif
+                                            @endif
+                                            <div>
+                                                <label for="fin-contrato-{{ $postulacion->id }}" class="mb-1 block text-xs font-semibold uppercase tracking-wider text-stone-700">
+                                                    Fecha de fin de contrato <span class="font-normal normal-case tracking-normal text-stone-500">(opcional)</span>
+                                                </label>
+                                                <input
+                                                    id="fin-contrato-{{ $postulacion->id }}"
+                                                    type="date"
+                                                    name="fin_contrato"
+                                                    min="{{ today()->toDateString() }}"
+                                                    class="block w-full rounded-lg border-stone-300 bg-white py-2 px-3 text-sm text-stone-900 shadow-sm focus:border-amber-900 focus:ring-amber-900"
+                                                >
+                                                <p class="mt-1 text-xs text-stone-500">Te avisaremos en el dashboard cuando el contrato esté por terminar.</p>
+                                            </div>
+                                        </x-slot>
 
                                         Contratar
                                     </x-confirm-modal>
@@ -106,6 +119,10 @@
                                         {{ $vacantesDisponibles === 0 ? 'Sin vacantes' : 'Contratar' }}
                                     </x-button>
                                 @endif
+                            </div>
+                        @elseif ($postulacion->estaContratada() && auth()->user()?->puedeGestionarPostulaciones())
+                            <div class="mt-3 flex flex-wrap items-center gap-2">
+                                @include('contrataciones.partials.modal-liberar', ['postulacion' => $postulacion, 'nombre' => $persona?->nombre_completo])
                             </div>
                         @endif
                     </div>

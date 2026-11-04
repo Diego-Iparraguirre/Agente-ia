@@ -156,6 +156,10 @@ class PostulacionController extends Controller
             return back()->with('warning', 'El candidato ya fue contratado para este requerimiento.');
         }
 
+        if ($postulacion->exists && $postulacion->estaLiberada()) {
+            return back()->with('warning', 'El candidato fue liberado de este requerimiento; su contratación queda como historial.');
+        }
+
         $postulacion->fill([
             'fk_origen' => OrigenCandidato::idPorNombre(OrigenCandidato::INTERNO),
             'fec_postulacion' => $postulacion->fec_postulacion ?? now()->toDateString(),
@@ -361,8 +365,10 @@ class PostulacionController extends Controller
      */
     public function cambiarEstado(Request $request, Postulacion $postulacion): JsonResponse|RedirectResponse
     {
-        if ($postulacion->estaContratada()) {
-            $mensaje = 'Un candidato contratado no puede degradarse.';
+        if ($postulacion->estaContratada() || $postulacion->estaLiberada()) {
+            $mensaje = $postulacion->estaLiberada()
+                ? 'Un candidato liberado queda como historial y no cambia de etapa.'
+                : 'Un candidato contratado no puede degradarse.';
 
             return $request->expectsJson()
                 ? response()->json(['message' => $mensaje], 422)
@@ -402,10 +408,11 @@ class PostulacionController extends Controller
     public function contratar(ContratarRequest $request, Postulacion $postulacion): RedirectResponse
     {
         $rolNuevoEmpleado = $request->validated('fk_rol');
+        $finContrato = $request->validated('fin_contrato');
         $empleadoCreado = false;
 
         // The transaction returns a warning message when the hire cannot proceed.
-        $aviso = DB::transaction(function () use ($postulacion, $rolNuevoEmpleado, &$empleadoCreado): ?string {
+        $aviso = DB::transaction(function () use ($postulacion, $rolNuevoEmpleado, $finContrato, &$empleadoCreado): ?string {
             $requerimiento = Requerimiento::query()
                 ->lockForUpdate()
                 ->findOrFail($postulacion->fk_requerimiento);
@@ -421,6 +428,10 @@ class PostulacionController extends Controller
 
             if ($postulacion->estaContratada()) {
                 return 'El candidato ya fue contratado.';
+            }
+
+            if ($postulacion->estaLiberada()) {
+                return 'El candidato fue liberado de este requerimiento.';
             }
 
             if (! $postulacion->estaEvaluada()) {
@@ -442,7 +453,11 @@ class PostulacionController extends Controller
                 $empleadoCreado = true;
             }
 
-            $postulacion->update(['estado' => Postulacion::ESTADO_CONTRATADO]);
+            $postulacion->update([
+                'estado' => Postulacion::ESTADO_CONTRATADO,
+                'contratado_at' => now(),
+                'fin_contrato' => $finContrato,
+            ]);
 
             if (($contratados + 1) >= $requerimiento->cantidad_vacantes) {
                 $requerimiento->update(['estado' => 'completo', 'completado_at' => now()]);
@@ -561,6 +576,14 @@ class PostulacionController extends Controller
             'fk_user' => $request->user()->getKey(),
             'hash' => hash('sha256', $cadena),
             'ip_origen' => $request->ip(),
+            // Copy of who was hired at issue time: releasing later never changes the act.
+            'contratados' => $contratados->map(fn (Postulacion $postulacion): array => [
+                'postulacion_id' => $postulacion->getKey(),
+                'nombre' => $postulacion->postulante()?->nombre_completo ?? 'Candidato sin nombre',
+                'correo' => $postulacion->postulante()?->correo,
+                'celular' => $postulacion->postulante()?->celular,
+                'origen' => $postulacion->origen?->nombre_origen,
+            ])->values()->all(),
         ]);
 
         $acta->created_at = $fecha;

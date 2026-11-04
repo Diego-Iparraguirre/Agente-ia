@@ -34,6 +34,7 @@ Route::middleware('auth')->group(function () {
     require __DIR__.'/requerimientos.php';
     require __DIR__.'/empleados.php';
     require __DIR__.'/postulaciones.php';
+    require __DIR__.'/contrataciones.php';
     require __DIR__.'/planes.php';
     require __DIR__.'/configuracion.php';
 });
