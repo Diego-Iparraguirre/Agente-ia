@@ -99,16 +99,21 @@ Las opciones que el usuario no puede usar no aparecen en el menú. Para agregar 
 - **Tabla `auditoria`** (solo se agregan registros, sin `updated_at`): `fk_user`, `accion` (con el formato `categoria.evento`), `descripcion`, `entidad`, `entidad_id`, `ip`, `user_agent` y `created_at`.
 - **Registro:** helper global `auditar($accion, $descripcion, $entidad = null, $usuario = null)` (`app/Support/auditoria.php`, servicio `RegistroAuditoria`). Nunca interrumpe la operación auditada.
 - **Eventos registrados:**
-  - **Accesos:** inicio, cierre, fallido y sesión cerrada por el admin.
+  - **Accesos:** inicio, cierre, fallido, sesión cerrada por el admin e ingreso a la demo (`acceso.demo`).
   - **Requerimientos:** firmado y eliminado.
   - **Postulaciones:** contratación y acta emitida.
-  - **Planes:** pago, cambio a gratuito y comprobante emitido.
+  - **Planes:** pago y comprobante emitido.
+  - **Solicitudes de contacto:** solicitud marcada como atendida (`contacto.atendido`).
   - **Usuarios:** cambio de rol, habilitado y deshabilitado.
   - **Configuración:** empresa, catálogos, integraciones, seguridad y retención.
   - **Datos:** depuración.
 - **Vista:** búsqueda dinámica por descripción, usuario o correo, con filtros por categoría (`Auditoria::CATEGORIAS`) y rango de fechas. Es de solo lectura.
 
-## 11. Pruebas
+## 11. Solicitudes de contacto (`ContactoController`, solo `puedeAdministrarSistema()`)
+- Lista las solicitudes de **Contáctanos** de la página principal, con pestañas Pendientes (con su cantidad) y Atendidas, y el botón "Marcar atendida". El menú muestra un badge con las pendientes.
+- Especificación completa: `docs/contacto/CONTACTO_SPEC.md`.
+
+## 12. Pruebas
 - `tests/Feature/Configuracion/ConfiguracionTest.php`: el admin registra y actualiza el perfil (con normalización del documento) y el reclutador solo lee (403 al guardar).
 - `tests/Feature/Configuracion/CatalogosTest.php`, `IntegracionesTest.php`, `SeguridadTest.php`, `RetencionTest.php` y `AuditoriaTest.php`: una por opción.
 - `tests/Feature/Configuracion/UsuariosTest.php`: listado sin datos sensibles (contraseñas), nombre "Desconocido", último acceso, matriz de permisos, filtros, cambio de rol, protección de la propia cuenta, bloqueo de inicio de sesión y cierre de sesiones al deshabilitar, y acceso denegado al reclutador.

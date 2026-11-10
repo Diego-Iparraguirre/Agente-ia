@@ -1,10 +1,10 @@
-# Especificación Funcional: Módulo de Autenticación, Registro y Consentimiento Legal
+# Especificación Funcional: Módulo de Autenticación y Consentimiento Legal
 
 ## 1. Propósito y Alcance
-Estandarizar las vistas y flujos de autenticación (Login, Registro, Recuperación de Contraseña) del sistema conforme a `docs/UI_GUIDELINES.md`, incorporando el consentimiento obligatorio de la Política de Privacidad y Tratamiento de Datos Personales para postulantes y colaboradores internos y externos (se encuentra en docs/legal/POLITICAS_PRIVACIDAD.md)
+Estandarizar las vistas y flujos de autenticación (Login y Recuperación de Contraseña; no hay registro público) del sistema conforme a `docs/UI_GUIDELINES.md`, incorporando el consentimiento obligatorio de la Política de Privacidad y Tratamiento de Datos Personales para postulantes y colaboradores internos y externos (se encuentra en docs/legal/POLITICAS_PRIVACIDAD.md)
 
 ## 2. Pautas Visuales y Layout (`guest.blade.php`)
-- **Pantalla dividida (por defecto, `dividida = true`)** para login, registro y recuperación de contraseña:
+- **Pantalla dividida (por defecto, `dividida = true`)** para login y recuperación de contraseña:
   - **Panel de marca** (solo en escritorio, `lg`): fondo café ámbar (`bg-amber-900`) con `<x-marca claro>`, un titular, tres beneficios del sistema y el pie con el copyright y la política de privacidad.
   - **Columna del formulario:** fondo blanco y enlace "Volver al inicio". En celulares se muestra la marca arriba del formulario.
 - **Tarjeta centrada (`:dividida="false"`)** para páginas largas como la Política de Privacidad.
@@ -25,8 +25,6 @@ Estandarizar las vistas y flujos de autenticación (Login, Registro, Recuperaci�
 | **GET** | `/login` | `login` | Invitado | `AuthenticatedSessionController@create` | Formulario de inicio de sesión. |
 | **POST** | `/login` | `login` | Invitado | `AuthenticatedSessionController@store` | Autenticación y creación de sesión. |
 | **POST** | `/logout` | `logout` | Autenticado | `AuthenticatedSessionController@destroy` | Cierre de sesión y revocación. |
-| **GET** | `/register` | `register` | Invitado | `RegisteredUserController@create` | Formulario de registro de usuario. |
-| **POST** | `/register` | `register` | Invitado | `RegisteredUserController@store` | Validación, consentimiento y alta. |
 | **GET** | `/politicas-privacidad` | `politicas.privacidad` | Público | Vista estática / Controlador Legal | Consulta pública de términos y privacidad. |
 
 ---
@@ -45,21 +43,13 @@ Estandarizar las vistas y flujos de autenticación (Login, Registro, Recuperaci�
   - Enlace "¿Olvidaste tu contraseña?" (`route('password.request')`).
   - Botón de envío de ancho completo: al enviarse muestra **"Ingresando…"** con un indicador de carga y se desactiva para evitar dobles envíos.
   - El error de credenciales se muestra en español: "Estas credenciales no coinciden con nuestros registros." 
-  - Enlace inferior de navegación: "¿No tienes una cuenta? Regístrate aquí" (`route('register')`).
+  - Enlace inferior: "¿Tu empresa aún no usa Dinamite Team? Contáctanos" (`/#contacto`).
 
-### B. Vista de Registro (`resources/views/auth/register.blade.php`)
-- **Encabezado:** Título "Crear cuenta" orientado a nuevos reclutadores y candidatos.
-- **Campos del Formulario:**
-  - Nombre completo (`name`, string, max 255).
-  - Correo electrónico (`email`, email único en `users`).
-  - Contraseña (`password`, min 8 caracteres, confirmación obligatoria).
-  - Confirmar contraseña (`password_confirmation`).
-- **Cláusula de Consentimiento Obligatorio:**
-  - Checkbox con identificador `politica_privacidad`.
-  - Etiqueta textual: "He leído y acepto la [Política de Privacidad] para la evaluación de candidatos internos y externos."
-  - El texto "[Política de Privacidad]" debe ser un hipervínculo que abra `route('politicas.privacidad')` en una nueva pestaña (`target="_blank"`).
-- **Botón de Envío:** `<x-button variant="primary" class="w-full justify-center">Crear cuenta</x-button>`.
-- **Enlace inferior:** "¿Ya tienes una cuenta? Inicia sesión" (`route('login')`).
+### B. Sin registro público
+- El sistema se implementa para cada empresa cliente: **no existe** `/register` (responde 404). Las cuentas las crea el admin en Configuración › Usuarios y permisos.
+- Las empresas interesadas escriben desde **Contáctanos** de la página principal (`docs/contacto/CONTACTO_SPEC.md`) y pueden **probar la aplicación** con la cuenta demo (`docs/demo/DEMO_SPEC.md`).
+- El consentimiento de la Política de Privacidad se pide en el formulario de contacto (`politica_privacidad`, `accepted`).
+- La página de venta no muestra "Iniciar sesión": cada cliente tiene su propia instalación (`SITIO_VENTA=false`), donde `/` lleva directo al login. El enlace "Contáctanos" del login solo aparece en el sitio de venta.
 
 ### C. Vista Pública de Política de Privacidad (`resources/views/legal/privacidad.blade.php`)
 - Vista con diseño de lectura limpia bajo el mismo fondo beige.
@@ -69,29 +59,20 @@ Estandarizar las vistas y flujos de autenticación (Login, Registro, Recuperaci�
   3. Integridad documental y auditoría mediante hashes SHA-256.
   4. Distinción del tratamiento para personal interno (legajo laboral) y postulantes externos.
   5. Derechos ARCO y política de no cesión a terceros.
-- Enlace de retorno visible para volver a la pantalla de registro o login.
+- Enlaces de retorno a Contáctanos (`/#contacto`) y al login.
 
 ---
 
-## 5. Reglas de Negocio y Validación Backend
-
-1. **Validación de Registro (`RegisteredUserController` / `RegisterRequest`):**
-   ```php
-   'name' => ['required', 'string', 'max:255'],
-   'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:'.User::class],
-   'password' => ['required', 'confirmed', Rules\Password::defaults()],
-   'politica_privacidad' => ['accepted'],
-   ```
-
-## 6. Roles de Usuario y Permisos
+## 5. Roles de Usuario y Permisos
 
 - La tabla `users` incluye el campo `rol` (`string(30)`, valor por defecto `reclutador`).
 - Roles soportados: `admin` y `reclutador`.
-- Los usuarios creados mediante el registro público reciben el rol `reclutador` por defecto.
+- Los usuarios que crea el admin reciben el rol `reclutador` por defecto.
+- La cuenta demo (`es_demo = true`) tiene rol `admin`, pero `puedeGestionarPlan()`, `puedeGestionarUsuarios()` y `puedeAdministrarSistema()` devuelven `false`; tampoco puede editar su perfil, cambiar su contraseña ni eliminarse.
 - El modelo `User` expone los helpers de autorización:
   - `esAdmin(): bool`: verdadero cuando `rol === 'admin'`.
   - `esReclutador(): bool`: verdadero cuando `rol === 'reclutador'`.
   - `puedeFirmar(): bool`: verdadero solo para `admin` (firma de requerimientos, actas y eliminación de requerimientos).
   - `puedeGestionarPostulaciones(): bool`: verdadero para `admin` y `reclutador` (operación del pipeline de postulaciones).
 - `UserFactory` genera usuarios con rol `reclutador` por defecto y ofrece los estados `admin()` y `reclutador()`.
-- `DatabaseSeeder` crea un usuario administrador (`admin@example.com`) y un usuario reclutador (`test@example.com`).
+- `DatabaseSeeder` crea el administrador inicial (`admin@example.com`) y la cuenta demo (`demo@dinamite.test`).
