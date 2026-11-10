@@ -30,8 +30,8 @@ class ComprobanteTest extends TestCase
         Storage::fake('local');
 
         $this->admin = User::factory()->admin()->create();
-        $this->mensual = Plan::query()->porNombre(Plan::PREMIUM_MENSUAL)->firstOrFail();
-        $this->anual = Plan::query()->porNombre(Plan::PREMIUM_ANUAL)->firstOrFail();
+        $this->mensual = Plan::query()->porNombre(Plan::SUPERIOR_MENSUAL)->firstOrFail();
+        $this->anual = Plan::query()->porNombre(Plan::SUPERIOR_ANUAL)->firstOrFail();
     }
 
     public function test_paying_with_ruc_issues_an_invoice_with_igv_breakdown(): void
@@ -45,7 +45,7 @@ class ComprobanteTest extends TestCase
         $this->assertSame('F001-00000001', $comprobante->numero());
         $this->assertSame('Factura electrónica', $comprobante->tipoEtiqueta());
         $this->assertSame(['42.29', '7.61', '49.90'], [$comprobante->op_gravada, $comprobante->igv, $comprobante->total]);
-        $this->assertSame('Suscripción Plan Premium Mensual - Acceso Agentes IA', $comprobante->descripcion);
+        $this->assertSame('Suscripción Plan Superior Mensual - Acceso Agentes IA', $comprobante->descripcion);
         $this->assertSame('20601234567', $comprobante->emisor_ruc);
         $this->assertSame('Dinamite Team S.A.C.', $comprobante->emisor_razon_social);
         $this->assertSame('20512345678', $comprobante->receptor_numero_documento);
@@ -53,7 +53,7 @@ class ComprobanteTest extends TestCase
         Storage::disk('local')->assertExists($comprobante->ruta_documento);
         $this->assertSame(hash_file('sha256', Storage::disk('local')->path($comprobante->ruta_documento)), $comprobante->hash_archivo);
 
-        $this->assertDatabaseHas('auditoria', ['accion' => 'plan.pago', 'fk_user' => $this->admin->id, 'descripcion' => 'Pagó S/ 49.90 por Premium Mensual (Yape) · Factura F001-00000001']);
+        $this->assertDatabaseHas('auditoria', ['accion' => 'plan.pago', 'fk_user' => $this->admin->id, 'descripcion' => 'Pagó S/ 49.90 por Superior Mensual (Yape) · Factura F001-00000001']);
 
         // The checkout data also became the company profile.
         $this->assertSame('Empresa Cliente S.A.C.', Empresa::actual()->razon_social);
@@ -85,7 +85,7 @@ class ComprobanteTest extends TestCase
 
         $anual = Comprobante::query()->where('serie', 'F001')->sole();
         $this->assertSame(['456.69', '82.21', '538.90'], [$anual->op_gravada, $anual->igv, $anual->total]);
-        $this->assertSame('Suscripción Plan Premium Anual - Acceso Agentes IA', $anual->descripcion);
+        $this->assertSame('Suscripción Plan Superior Anual - Acceso Agentes IA', $anual->descripcion);
     }
 
     public function test_issued_receipt_keeps_the_receiver_data_after_the_profile_changes(): void

@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\User;
+use App\Services\Demo\CuentaDemo;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
@@ -25,5 +26,8 @@ class DatabaseSeeder extends Seeder
         $this->call(DatosBaseSeeder::class);
         $this->call(OrigenCandidatoSeeder::class);
         $this->call(PlanSeeder::class);
+
+        // Public demo account of the landing page ("Probar aplicación").
+        app(CuentaDemo::class)->usuario();
     }
 }

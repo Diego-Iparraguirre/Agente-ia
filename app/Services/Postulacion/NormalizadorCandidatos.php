@@ -2,6 +2,8 @@
 
 namespace App\Services\Postulacion;
 
+use App\Support\Telefono;
+
 /**
  * Normalizes candidate payloads coming from n8n (CV extraction and LinkedIn scans).
  * It tolerates the variants that LLM outputs usually produce: wrapped payloads,
@@ -37,7 +39,7 @@ class NormalizadorCandidatos
         return [
             'nombres' => $nombres ?? 'desconocido',
             'apellidos' => $apellidos ?? 'desconocido',
-            'celular' => $this->primerTexto($datos, ['celular', 'telefono', 'phone']),
+            'celular' => Telefono::normalizar($this->primerTexto($datos, ['celular', 'telefono', 'phone'])),
             'correo' => $this->primerTexto($datos, ['correo', 'email']),
             'enlace_perfil' => $this->primerTexto($datos, ['enlace_perfil', 'linkedin_url', 'linkedin', 'perfil', 'profile_url', 'url']),
             'habilidades' => [

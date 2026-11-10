@@ -141,18 +141,17 @@
                             id="celular"
                             name="celular"
                             type="text"
-                            inputmode="numeric"
-                            pattern="[0-9]{9}"
-                            maxlength="9"
-                            value="{{ old('celular', $persona?->celular) }}"
+                            inputmode="tel"
+                            maxlength="20"
+                            value="{{ old('celular', \App\Support\Telefono::normalizar($persona?->celular)) }}"
                             required
                             x-ref="celular"
-                            x-on:input="$el.value = $el.value.replace(/\D/g, '').slice(0, 9)"
+                            x-on:blur="$el.value = normalizarCelular($el.value)"
                             x-on:keydown.enter.prevent="validarPaso1()"
                             placeholder="999999999"
                             @class([$inputClass, $errorClass => $errors->has('celular')])
                         >
-                        <p class="mt-1 text-xs text-stone-500">Exactamente 9 dígitos numéricos.</p>
+                        <p class="mt-1 text-xs text-stone-500">9 dígitos. Se acepta con código de país (+51), que se quita al guardar.</p>
                         <p x-show="errores.celular" x-text="errores.celular" class="mt-1 text-xs text-red-600"></p>
                         <x-input-error :messages="$errors->get('celular')" class="mt-1" />
                     </div>
@@ -353,13 +352,29 @@
                 correo: '',
             },
 
+            // Same rule as App\Support\Telefono: +51 987 654 321 → 987654321 (never truncates).
+            normalizarCelular(valor) {
+                let digitos = String(valor ?? '').replace(/\D/g, '');
+
+                if (digitos.startsWith('00')) {
+                    digitos = digitos.slice(2);
+                }
+
+                if (digitos.length === 11 && digitos.startsWith('519')) {
+                    digitos = digitos.slice(2);
+                }
+
+                return digitos;
+            },
+
             validarPaso1() {
                 this.errores = { nombres: '', apellidos: '', celular: '', correo: '' };
                 let valido = true;
 
                 const nombres = this.$refs.nombres.value.trim();
                 const apellidos = this.$refs.apellidos.value.trim();
-                const celular = this.$refs.celular.value.trim();
+                const celular = this.normalizarCelular(this.$refs.celular.value);
+                this.$refs.celular.value = celular;
                 const correo = this.$refs.correo.value.trim();
 
                 if (nombres === '') {
@@ -379,7 +394,7 @@
                 }
 
                 if (! /^\d{9}$/.test(celular)) {
-                    this.errores.celular = 'El celular debe tener exactamente 9 dígitos numéricos.';
+                    this.errores.celular = 'El celular debe tener 9 dígitos (se acepta con +51).';
                     valido = false;
                 }
 

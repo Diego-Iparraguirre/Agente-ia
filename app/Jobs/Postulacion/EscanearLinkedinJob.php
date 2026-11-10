@@ -83,8 +83,8 @@ class EscanearLinkedinJob implements ShouldQueue
 
         $requerimiento = $escaneo->requerimiento;
 
-        // The organization may have downgraded to the Free plan while the scan was queued.
-        if (! app(PlanOrganizacion::class)->permiteAgentes()) {
+        // The plan may have expired while the scan was queued. Demo scans already used their quota.
+        if (! app(PlanOrganizacion::class)->permiteAgentes() && $escaneo->user?->esDemo() !== true) {
             $escaneo->finalizar(EscaneoLinkedin::FALLIDO, AsegurarAgentesDisponibles::MENSAJE);
 
             return;

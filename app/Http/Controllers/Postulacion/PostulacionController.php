@@ -16,9 +16,11 @@ use App\Models\Persona;
 use App\Models\Postulacion;
 use App\Models\Requerimiento;
 use App\Models\Rol;
+use App\Services\Contratacion\LiberacionContratos;
 use App\Services\Postulacion\CoincidenciaHabilidades;
 use App\Services\Postulacion\NormalizadorCandidatos;
 use App\Services\Postulacion\RegistroCandidatosExternos;
+use App\Support\Telefono;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
@@ -30,6 +32,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
+use RuntimeException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
@@ -59,7 +62,7 @@ class PostulacionController extends Controller
         // The directory opens on signed requirements: the ones whose pipeline is open.
         $estado = (string) $request->query('estado', 'firmado');
 
-        if (! in_array($estado, ['todos', 'firmado', 'completo'], true)) {
+        if (! in_array($estado, ['todos', 'firmado', 'completo', Requerimiento::ESTADO_FINALIZADO], true)) {
             $estado = 'firmado';
         }
 
@@ -153,6 +156,10 @@ class PostulacionController extends Controller
 
         if ($postulacion->exists && $postulacion->estaContratada()) {
             return back()->with('warning', 'El candidato ya fue contratado para este requerimiento.');
+        }
+
+        if ($postulacion->exists && $postulacion->estaLiberada()) {
+            return back()->with('warning', 'El candidato fue liberado de este requerimiento; su contratación queda como historial.');
         }
 
         $postulacion->fill([
@@ -360,8 +367,10 @@ class PostulacionController extends Controller
      */
     public function cambiarEstado(Request $request, Postulacion $postulacion): JsonResponse|RedirectResponse
     {
-        if ($postulacion->estaContratada()) {
-            $mensaje = 'Un candidato contratado no puede degradarse.';
+        if ($postulacion->estaContratada() || $postulacion->estaLiberada()) {
+            $mensaje = $postulacion->estaLiberada()
+                ? 'Un candidato liberado queda como historial y no cambia de etapa.'
+                : 'Un candidato contratado no puede degradarse.';
 
             return $request->expectsJson()
                 ? response()->json(['message' => $mensaje], 422)
@@ -401,10 +410,11 @@ class PostulacionController extends Controller
     public function contratar(ContratarRequest $request, Postulacion $postulacion): RedirectResponse
     {
         $rolNuevoEmpleado = $request->validated('fk_rol');
+        $finContrato = $request->validated('fin_contrato');
         $empleadoCreado = false;
 
         // The transaction returns a warning message when the hire cannot proceed.
-        $aviso = DB::transaction(function () use ($postulacion, $rolNuevoEmpleado, &$empleadoCreado): ?string {
+        $aviso = DB::transaction(function () use ($postulacion, $rolNuevoEmpleado, $finContrato, &$empleadoCreado): ?string {
             $requerimiento = Requerimiento::query()
                 ->lockForUpdate()
                 ->findOrFail($postulacion->fk_requerimiento);
@@ -420,6 +430,10 @@ class PostulacionController extends Controller
 
             if ($postulacion->estaContratada()) {
                 return 'El candidato ya fue contratado.';
+            }
+
+            if ($postulacion->estaLiberada()) {
+                return 'El candidato fue liberado de este requerimiento.';
             }
 
             if (! $postulacion->estaEvaluada()) {
@@ -441,7 +455,11 @@ class PostulacionController extends Controller
                 $empleadoCreado = true;
             }
 
-            $postulacion->update(['estado' => Postulacion::ESTADO_CONTRATADO]);
+            $postulacion->update([
+                'estado' => Postulacion::ESTADO_CONTRATADO,
+                'contratado_at' => now(),
+                'fin_contrato' => $finContrato,
+            ]);
 
             if (($contratados + 1) >= $requerimiento->cantidad_vacantes) {
                 $requerimiento->update(['estado' => 'completo', 'completado_at' => now()]);
@@ -478,7 +496,7 @@ class PostulacionController extends Controller
         $persona = $candidato->personaContratada ?? Persona::create([
             'nombres' => $candidato->nombres,
             'apellidos' => $candidato->apellidos,
-            'celular' => $candidato->celular,
+            'celular' => Telefono::normalizar($candidato->celular),
             'correo' => $candidato->correo,
             'habilidades' => $candidato->habilidades,
         ]);
@@ -501,11 +519,39 @@ class PostulacionController extends Controller
     }
 
     /**
+     * Finalize a requirement whose staff is no longer needed (admin only).
+     */
+    public function finalizar(Request $request, Requerimiento $requerimiento, LiberacionContratos $liberacion): RedirectResponse
+    {
+        abort_unless($request->user()?->puedeFirmar(), 403);
+
+        try {
+            $liberados = $liberacion->finalizarRequerimiento($requerimiento, $request->boolean('liberar_contratados'));
+        } catch (RuntimeException $excepcion) {
+            return back()->with('warning', $excepcion->getMessage());
+        }
+
+        auditar(
+            'requerimiento.finalizacion',
+            'Finalizó el requerimiento «'.$requerimiento->titulo.'»'.($liberados > 0 ? ' y liberó a '.$liberados.' '.($liberados === 1 ? 'contratado' : 'contratados') : '').'.',
+            $requerimiento,
+        );
+
+        return back()->with('success', 'Requerimiento finalizado: el proceso de postulación quedó cerrado.'
+            .($liberados > 0 ? ' Se '.($liberados === 1 ? 'liberó 1 contratado' : 'liberaron '.$liberados.' contratados').'.' : ''));
+    }
+
+    /**
      * Generate the institutional closing act with a SHA-256 signature.
      */
     public function generarActa(GenerarActaRequest $request, Requerimiento $requerimiento): StreamedResponse
     {
-        abort_unless($requerimiento->estaCompleto(), 422, 'El acta solo puede generarse cuando el requerimiento está completo.');
+        // A finalized requirement keeps giving access to the act it already issued.
+        abort_unless(
+            $requerimiento->estaCompleto() || ($requerimiento->estaFinalizado() && $this->actaExistente($requerimiento)),
+            422,
+            'El acta solo puede generarse cuando el requerimiento está completo.'
+        );
 
         $acta = DB::transaction(function () use ($request, $requerimiento): ActaContratacion {
             // Serialize emissions so a requirement can only ever have one closing act.
@@ -520,7 +566,7 @@ class PostulacionController extends Controller
         if ($disco === null) {
             // The act exists but its PDF is missing: rebuild the file for the same act and hash.
             $acta->loadMissing('user');
-            $this->generarPdfActa($requerimiento, $acta, $this->contratadosDe($requerimiento));
+            $this->generarPdfActa($requerimiento, $acta, $this->contratadosDelActa($acta, $requerimiento));
             $disco = self::DISCO;
         }
 
@@ -560,6 +606,14 @@ class PostulacionController extends Controller
             'fk_user' => $request->user()->getKey(),
             'hash' => hash('sha256', $cadena),
             'ip_origen' => $request->ip(),
+            // Copy of who was hired at issue time: releasing later never changes the act.
+            'contratados' => $contratados->map(fn (Postulacion $postulacion): array => [
+                'postulacion_id' => $postulacion->getKey(),
+                'nombre' => $postulacion->postulante()?->nombre_completo ?? 'Candidato sin nombre',
+                'correo' => $postulacion->postulante()?->correo,
+                'celular' => $postulacion->postulante()?->celular,
+                'origen' => $postulacion->origen?->nombre_origen,
+            ])->values()->all(),
         ]);
 
         $acta->created_at = $fecha;
@@ -591,6 +645,22 @@ class PostulacionController extends Controller
             ->where('estado', Postulacion::ESTADO_CONTRATADO)
             ->orderBy('id')
             ->get();
+    }
+
+    /**
+     * Applications listed in an issued act (from its stored copy, so later releases do not change it).
+     *
+     * @return Collection<int, Postulacion>
+     */
+    private function contratadosDelActa(ActaContratacion $acta, Requerimiento $requerimiento): Collection
+    {
+        $ids = collect($acta->contratados ?? [])->pluck('postulacion_id')->filter()->all();
+
+        if ($ids === []) {
+            return $this->contratadosDe($requerimiento);
+        }
+
+        return Postulacion::query()->with(['persona', 'candidato', 'origen'])->whereKey($ids)->orderBy('id')->get();
     }
 
     /**
@@ -687,11 +757,21 @@ class PostulacionController extends Controller
         $habilidadesRequeridas = $requerimiento->habilidadesTecnicas();
         $postulaciones = $requerimiento->postulaciones->keyBy('fk_persona');
 
+        // Active hires of these people in OTHER requirements (shown in gray: already assigned).
+        $contratadoEn = Postulacion::query()
+            ->with('requerimiento:id,titulo')
+            ->where('estado', Postulacion::ESTADO_CONTRATADO)
+            ->where('fk_requerimiento', '!=', $requerimiento->getKey())
+            ->whereNotNull('fk_persona')
+            ->get()
+            ->groupBy('fk_persona')
+            ->map(fn ($grupo) => $grupo->map(fn (Postulacion $p): string => (string) $p->requerimiento?->titulo)->filter()->values()->all());
+
         $candidatos = Empleado::query()
             ->with(['persona', 'rol'])
             ->where('activo', true)
             ->get()
-            ->map(function (Empleado $empleado) use ($habilidadesRequeridas, $postulaciones): ?array {
+            ->map(function (Empleado $empleado) use ($habilidadesRequeridas, $postulaciones, $contratadoEn): ?array {
                 $persona = $empleado->persona;
                 $postulacion = $persona ? $postulaciones->get($persona->getKey()) : null;
 
@@ -704,6 +784,7 @@ class PostulacionController extends Controller
                     'empleado' => $empleado,
                     'persona' => $persona,
                     'postulacion' => $postulacion,
+                    'contratadoEn' => $contratadoEn->get($persona->getKey(), []),
                     ...$this->coincidencia->calcular($habilidadesRequeridas, $persona->habilidadesTecnicas()),
                 ];
             })
@@ -711,7 +792,11 @@ class PostulacionController extends Controller
             ->values()
             ->all();
 
-        return $this->ordenarCandidatos($candidatos);
+        // Internal candidates are always ordered by skills match, then by name.
+        usort($candidatos, fn (array $a, array $b): int => $b['porcentaje'] <=> $a['porcentaje']
+            ?: strcasecmp($a['persona']->nombre_completo, $b['persona']->nombre_completo));
+
+        return $candidatos;
     }
 
     /**
@@ -898,7 +983,7 @@ class PostulacionController extends Controller
         $contenido = $pdf->output();
 
         if (! Storage::disk(self::DISCO)->put($ruta, $contenido)) {
-            throw new \RuntimeException('No se pudo guardar el acta de contratación.');
+            throw new RuntimeException('No se pudo guardar el acta de contratación.');
         }
 
         $rutaAbsoluta = Storage::disk(self::DISCO)->path($ruta);
@@ -907,7 +992,7 @@ class PostulacionController extends Controller
         if ($hashArchivo === false) {
             Storage::disk(self::DISCO)->delete($ruta);
 
-            throw new \RuntimeException('No se pudo calcular el hash del acta de contratación.');
+            throw new RuntimeException('No se pudo calcular el hash del acta de contratación.');
         }
 
         $acta->forceFill([

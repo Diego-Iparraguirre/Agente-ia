@@ -16,14 +16,14 @@ Route::post('/postulaciones/{requerimiento}/internos/{empleado}/avanzar', [Postu
     ->name('postulaciones.internos.avanzar');
 
 Route::post('/postulaciones/{requerimiento}/cv', [PostulacionController::class, 'subirCv'])
-    ->middleware('agentes')
+    ->middleware('agentes:cv')
     ->name('postulaciones.cv.store');
 
 Route::get('/postulaciones/candidatos/{postulacion}/descargar-cv', [PostulacionController::class, 'descargarCv'])
     ->name('postulaciones.cv.download');
 
 Route::post('/postulaciones/{requerimiento}/linkedin/escanear', [PostulacionController::class, 'escanearLinkedin'])
-    ->middleware('agentes')
+    ->middleware('agentes:linkedin')
     ->name('postulaciones.linkedin.escanear');
 
 Route::get('/postulaciones/{requerimiento}/linkedin/escaneo', [PostulacionController::class, 'estadoEscaneoLinkedin'])
@@ -37,6 +37,9 @@ Route::match(['post', 'patch'], '/postulaciones/candidatos/{postulacion}/estado'
 
 Route::post('/postulaciones/candidatos/{postulacion}/contratar', [PostulacionController::class, 'contratar'])
     ->name('postulaciones.contratar');
+
+Route::post('/postulaciones/{requerimiento}/finalizar', [PostulacionController::class, 'finalizar'])
+    ->name('postulaciones.finalizar');
 
 Route::post('/postulaciones/{requerimiento}/acta', [PostulacionController::class, 'generarActa'])
     ->name('postulaciones.acta');

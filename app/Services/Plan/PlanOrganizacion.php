@@ -13,19 +13,26 @@ use InvalidArgumentException;
 
 /**
  * Resolves and changes the plan of the organization. The subscription is
- * global: the active plan applies to every user of the system.
+ * global: the active plan applies to every user of the system. There is no
+ * free plan: without a valid subscription the organization has no plan.
  * Payments are simulated (academic prototype): no real money is processed.
  */
 class PlanOrganizacion
 {
-    private ?Plan $planActual = null;
+    /**
+     * Resolved plan cache: null = not resolved yet, false = no active plan.
+     */
+    private Plan|false|null $planActual = null;
 
     /**
-     * Current plan of the organization; Free when there is no active subscription.
+     * Current paid plan of the organization, or null when no plan is active
+     * (never contracted or expired): the system works, but without AI agents.
      */
-    public function planActual(): Plan
+    public function planActual(): ?Plan
     {
-        return $this->planActual ??= Suscripcion::vigente()?->plan ?? $this->planGratuito();
+        $this->planActual ??= Suscripcion::vigente()?->plan ?? false;
+
+        return $this->planActual ?: null;
     }
 
     /**
@@ -33,7 +40,7 @@ class PlanOrganizacion
      */
     public function permiteAgentes(): bool
     {
-        return $this->planActual()->permiteAgentes();
+        return $this->planActual()?->permiteAgentes() === true;
     }
 
     public function suscripcionVigente(): ?Suscripcion
@@ -48,8 +55,8 @@ class PlanOrganizacion
      */
     public function activarPlan(Plan $plan, User $admin, array $datosPago): Pago
     {
-        if ($plan->esGratuito()) {
-            throw new InvalidArgumentException('El plan gratuito no requiere pago.');
+        if ((float) $plan->precio <= 0) {
+            throw new InvalidArgumentException('El plan no tiene un precio válido.');
         }
 
         $pago = DB::transaction(function () use ($plan, $admin, $datosPago): Pago {
@@ -82,32 +89,10 @@ class PlanOrganizacion
     }
 
     /**
-     * Downgrade the organization to the Free plan (agents become locked for everyone).
-     */
-    public function volverAGratuito(User $admin): void
-    {
-        DB::transaction(function () use ($admin): void {
-            Suscripcion::query()->activas()->lockForUpdate()->update(['estado' => false]);
-
-            $gratuito = $this->planGratuito();
-
-            if ($gratuito->exists) {
-                Suscripcion::create([
-                    'fk_user' => $admin->getKey(),
-                    'fk_plan' => $gratuito->getKey(),
-                    'estado' => true,
-                ]);
-            }
-        });
-
-        $this->planActual = null;
-    }
-
-    /**
      * Expiration date that a new payment of the plan would get.
-     * Paying while a paid period is still valid (renewal or switching between
-     * Monthly and Annual) adds the new period after the current expiration,
-     * so no paid days are lost.
+     * Paying while a paid period is still valid (renewal, switching between
+     * Monthly and Annual, or between Básico and Superior) adds the new period
+     * after the current expiration, so no paid days are lost.
      */
     public function calcularVencimiento(Plan $plan): ?Carbon
     {
@@ -118,7 +103,7 @@ class PlanOrganizacion
         $vigente = Suscripcion::vigente();
         $base = now();
 
-        if ($vigente?->vence_at !== null && $vigente->plan?->esPremium() && $vigente->vence_at->greaterThan($base)) {
+        if ($vigente?->vence_at !== null && $vigente->vence_at->greaterThan($base)) {
             $base = $vigente->vence_at->copy();
         }
 
@@ -130,25 +115,24 @@ class PlanOrganizacion
      */
     public function esRenovacion(Plan $plan): bool
     {
-        return $this->planActual()->is($plan) && $plan->esRecurrente();
+        return $this->planActual()?->is($plan) === true && $plan->esRecurrente();
     }
 
     /**
-     * Latest expired subscription when the organization fell back to the Free plan.
+     * Latest expired subscription when the organization has no active plan left.
      */
     public function suscripcionVencida(): ?Suscripcion
     {
         return $this->suscripcionVigente() === null ? Suscripcion::ultimaVencida() : null;
     }
 
-    public function planGratuito(): Plan
+    /**
+     * Monthly plan of the given tier, used to compute the savings of the annual one.
+     */
+    public function planMensual(string $nivel = Plan::NIVEL_SUPERIOR): ?Plan
     {
-        return Plan::query()->porNombre(Plan::GRATUITO)->first()
-            ?? new Plan(['nombre_plan' => Plan::GRATUITO, 'precio' => '0.00', 'permite_agentes' => false]);
-    }
+        $nombre = Plan::niveles()[$nivel]['mensual'] ?? Plan::SUPERIOR_MENSUAL;
 
-    public function planMensual(): ?Plan
-    {
-        return Plan::query()->porNombre(Plan::PREMIUM_MENSUAL)->first();
+        return Plan::query()->porNombre($nombre)->first();
     }
 }

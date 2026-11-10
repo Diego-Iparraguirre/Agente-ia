@@ -97,10 +97,12 @@
         </x-button>
     </form>
 
+    @if (config('app.sitio_venta'))
     <p class="mt-8 text-center text-sm text-stone-500">
-        ¿No tienes una cuenta?
-        <a href="{{ route('register') }}" class="font-medium text-stone-900 underline underline-offset-2 hover:text-amber-900">
-            Regístrate aquí
+        ¿Tu empresa aún no usa {{ config('app.name') }}?
+        <a href="{{ url('/').'#contacto' }}" class="font-medium text-stone-900 underline underline-offset-2 hover:text-amber-900">
+            Contáctanos
         </a>
     </p>
+    @endif
 </x-guest-layout>

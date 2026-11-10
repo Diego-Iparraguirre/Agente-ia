@@ -3,19 +3,31 @@
     Params:
       $candidatos  iterable of ['persona', 'postulacion', 'coincidencias', 'porcentaje', ('empleado')]
       $origen      'internos' | 'cv' | 'linkedin'
-    Rules: same columns in every tab, hired candidates first with a highlighted row,
-    no state badges next to the buttons (the row color marks the hired ones).
+    Rules: same columns in every tab, no state badges next to the buttons; the row color
+    marks hired candidates: green = hired for THIS requirement, gray = internal employee
+    already hired for ANOTHER requirement (still listed, may fit better here).
 --}}
 @php
     // LinkedIn profiles rarely list skills, so that table does not show the match.
     $mostrarCoincidencia = $origen !== 'linkedin';
     $hayContratados = collect($candidatos)->contains(fn (array $c): bool => $c['postulacion']?->estaContratada() === true);
+    $hayContratadosEnOtro = collect($candidatos)->contains(fn (array $c): bool => ($c['contratadoEn'] ?? []) !== [] && $c['postulacion']?->estaContratada() !== true);
 @endphp
 
-@if ($hayContratados)
-    <p class="flex items-center gap-2 border-b border-stone-100 px-5 py-2 text-[11px] text-stone-500">
-        <span class="inline-block h-3 w-3 rounded-sm border-l-4 border-emerald-600 bg-emerald-50" aria-hidden="true"></span>
-        Contratado para este requerimiento
+@if ($hayContratados || $hayContratadosEnOtro)
+    <p class="flex flex-wrap items-center gap-x-5 gap-y-1 border-b border-stone-100 px-5 py-2 text-[11px] text-stone-500">
+        @if ($hayContratados)
+            <span class="inline-flex items-center gap-2">
+                <span class="inline-block h-3 w-3 rounded-sm border-l-4 border-emerald-600 bg-emerald-50" aria-hidden="true"></span>
+                Contratado para este requerimiento
+            </span>
+        @endif
+        @if ($hayContratadosEnOtro)
+            <span class="inline-flex items-center gap-2" data-leyenda-contratado-otro>
+                <span class="inline-block h-3 w-3 rounded-sm border-l-4 border-stone-400 bg-stone-100" aria-hidden="true"></span>
+                Contratado en otro requerimiento
+            </span>
+        @endif
     </p>
 @endif
 
@@ -25,6 +37,9 @@
             $persona = $candidato['persona'];
             $postulacion = $candidato['postulacion'];
             $contratado = $postulacion?->estaContratada() === true;
+            $contratadoEn = $contratado ? [] : ($candidato['contratadoEn'] ?? []);
+            $enOtro = $contratadoEn !== [];
+            $liberado = $postulacion?->estaLiberada() === true;
             $porcentaje = (int) $candidato['porcentaje'];
             $varianteMatch = $porcentaje >= 70 ? 'success' : ($porcentaje >= 40 ? 'info' : 'pending');
             $contexto = ['from' => 'postulaciones', 'requerimiento' => $requerimiento->id];
@@ -35,20 +50,27 @@
                 default => route('postulaciones.candidato.show', ['candidato' => $postulacion->fk_candidato, ...$contexto]),
             };
             $subtitulo = $origen === 'internos'
-                ? ($candidato['empleado']->rol?->nombre_rol ?? 'Personal interno')
+                ? ($candidato['empleado']->rol?->nombre_rol ?? 'Personal interno').($enOtro ? ' · Contratado' : '')
                 : 'Postuló el '.($postulacion->fec_postulacion?->format('d/m/Y') ?? '—');
+
+            if ($liberado) {
+                $subtitulo = 'Liberado · '.($postulacion->motivoLiberacionEtiqueta() ?? 'Sin motivo').' · '.($postulacion->liberado_at?->format('d/m/Y') ?? '—');
+            }
         @endphp
 
         <tr
-            @class(['!bg-emerald-50 hover:!bg-emerald-100/70' => $contratado])
+            @class(['!bg-emerald-50 hover:!bg-emerald-100/70' => $contratado, '!bg-stone-100 hover:!bg-stone-200/70' => $enOtro, 'opacity-60' => $liberado])
             @if ($contratado) data-contratado title="Contratado para este requerimiento" @endif
+            @if ($liberado) data-liberado title="Liberado de este requerimiento" @endif
+            @if ($enOtro) data-contratado-otro title="Contratado en «{{ implode('», «', $contratadoEn) }}»" @endif
         >
-            <td @class(['px-6 py-4', 'border-l-4 border-emerald-600' => $contratado])>
+            <td @class(['px-6 py-4', 'border-l-4 border-emerald-600' => $contratado, 'border-l-4 border-stone-400' => $enOtro])>
                 <div class="flex items-center gap-3">
                     <span @class([
                         'flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold',
                         'bg-emerald-100 text-emerald-900' => $contratado,
-                        'bg-amber-100 text-amber-900' => ! $contratado,
+                        'bg-stone-200 text-stone-700' => $enOtro,
+                        'bg-amber-100 text-amber-900' => ! $contratado && ! $enOtro,
                     ])>
                         {{ mb_strtoupper(mb_substr($persona?->nombres ?? 'C', 0, 1).mb_substr($persona?->apellidos ?? '', 0, 1)) }}
                     </span>
@@ -94,8 +116,8 @@
                         </x-button>
                     @endif
 
-                    @if ($contratado)
-                        {{-- Hired: no state action; the highlighted row identifies it. --}}
+                    @if ($contratado || $liberado)
+                        {{-- Hired or released: no state action; the row itself identifies it. --}}
                     @elseif ($postulacion?->estaEvaluada())
                         <form method="POST" action="{{ route('postulaciones.cambiarEstado', $postulacion) }}">
                             @csrf

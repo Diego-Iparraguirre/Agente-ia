@@ -30,7 +30,8 @@ Administrar el proceso de captación y evaluación de candidatos por requerimien
    - `enlace_perfil`: `varchar(255)`, nullable (LinkedIn enviado en esta postulación).
    - `doc_solicitud`: `varchar(255)`, nullable (CV enviado en esta postulación, en el disco privado `local`: `storage/app/private/curriculums`).
    - `fec_postulacion`: `date` (asignada automáticamente al crear si no se envía).
-   - `estado`: `enum('inicial', 'evaluado', 'contratado')`, por defecto `'inicial'`.
+   - `estado`: `enum('inicial', 'evaluado', 'contratado', 'liberado')`, por defecto `'inicial'`. `liberado` es una contratación terminada que se conserva como historial (ver `docs/contrataciones/CONTRATACIONES_SPEC.md`).
+   - `contratado_at` (timestamp, lo asigna el modelo al pasar a `contratado`), `fin_contrato` (date opcional, se elige en el modal de contratar), `liberado_at` (date), `motivo_liberacion` (clave de `Postulacion::MOTIVOS_LIBERACION`) y `observacion_liberacion` (varchar 255).
    - **Restricciones de unicidad:** `(fk_persona, fk_requerimiento)` y `(fk_candidato, fk_requerimiento)`.
    - `Postulacion::postulante()` devuelve la persona si existe (interno o externo contratado) o, si no, el candidato. Las vistas leen los datos del postulante solo mediante ese método.
 
@@ -85,16 +86,16 @@ Administrar el proceso de captación y evaluación de candidatos por requerimien
    - Tabla: ver **Tabla común de candidatos** más abajo (subtítulo: rol del empleado).
    - Acciones: Botón "Ver perfil" (redirige al perfil del empleado con contexto `from=postulaciones` y `requerimiento`) y Botón "Avanzar" (crea la postulación en estado `evaluado` con `fk_origen = Interno`).
 
-2. **Pestaña 2 - Currículums Vitae (CV) (función Premium):**
-   - En el plan gratuito "Subir CV" se reemplaza por el bloqueo Premium y la ruta `postulaciones.cv.store` está protegida por el middleware `agentes`; los CV ya cargados siguen descargables. Ver `docs/planes/PLANES_SPEC.md`.
+2. **Pestaña 2 - Currículums Vitae (CV) (función Superior):**
+   - Sin el plan Superior "Subir CV" se reemplaza por el bloqueo y la ruta `postulaciones.cv.store` está protegida por el middleware `agentes:cv`; los CV ya cargados siguen descargables. Ver `docs/planes/PLANES_SPEC.md`.
    - Botón superior "Subir CV" con modal interactivo Alpine.js que solo solicita el archivo PDF (`accept="application/pdf"`, máximo 10 MB) y muestra el estado de carga "Procesando..." mientras se envía.
    - La subida almacena el archivo en el disco privado `local` (`storage/app/private/curriculums`) y lo envía al webhook de n8n como archivo multipart en el campo `data`, junto con `requerimiento_id`, `titulo` y `habilidades_tecnicas`.
    - El backend procesa el resultado del LLM e inserta en `persona` y `postulacion` (`estado = 'inicial'`). No hay captura manual de datos de contacto en el modal.
    - Tabla: ver **Tabla común de candidatos** (subtítulo: "Postuló el …"; acción extra "Ver CV").
    - El documento se descarga mediante la ruta autenticada `GET /postulaciones/candidatos/{postulacion}/descargar-cv`; el archivo no es accesible desde `/storage`. Los CV heredados del disco `public` siguen descargables como respaldo.
 
-3. **Pestaña 3 - LinkedIn (escaneo en segundo plano, función Premium):**
-   - En el plan gratuito el botón de escaneo se reemplaza por el bloqueo Premium y `postulaciones.linkedin.escanear` está protegida por el middleware `agentes`; el job también verifica el plan al ejecutarse.
+3. **Pestaña 3 - LinkedIn (escaneo en segundo plano, función Superior):**
+   - Sin el plan Superior el botón de escaneo se reemplaza por el bloqueo y `postulaciones.linkedin.escanear` está protegida por el middleware `agentes:linkedin`; el job también verifica el plan al ejecutarse.
    - "Iniciar escaneo" crea un registro en `escaneo_linkedin` (`en_cola`) y encola `App\Jobs\Postulacion\EscanearLinkedinJob`; la petición vuelve de inmediato a `?tab=linkedin`.
    - Solo puede haber un escaneo activo por requerimiento (bloqueo `lockForUpdate`); los clics repetidos muestran un aviso. Un escaneo sin actividad por más de `EscaneoLinkedin::MINUTOS_EXPIRACION` (10) minutos se considera abandonado y se cierra como `fallido` al iniciar uno nuevo.
    - Mientras está activo: indicador giratorio en la pestaña, panel de progreso con el tiempo transcurrido, botón "Escaneando…" deshabilitado y etiqueta "Escaneando LinkedIn" en la card del directorio. El usuario puede seguir trabajando o navegar: el job continúa en el servidor.
@@ -117,17 +118,20 @@ Administrar el proceso de captación y evaluación de candidatos por requerimien
   - **Acciones:**
     - "Ver perfil", y en CV / LinkedIn "Ver CV" / "Abrir LinkedIn".
     - **Inicial:** "Avanzar". **Evaluado:** "Degradar".
-    - **Contratado:** sin botón de estado.
+    - **Contratado / Liberado:** sin botón de estado.
 - No se muestran badges de estado junto a los botones.
 - **Orden:**
-  1. Contratados primero.
-  2. Luego % de coincidencia descendente.
-  3. Luego nombre (`PostulacionController::ordenarCandidatos`).
-- **Contratados:** fila con fondo verde suave y borde izquierdo verde (`data-contratado`), con la leyenda "Contratado para este requerimiento" sobre la tabla.
+  - **Internos:** siempre por % de coincidencia descendente y luego nombre.
+  - **CV:** contratados primero, luego % descendente y nombre (`PostulacionController::ordenarCandidatos`).
+- **Contratados en este requerimiento:** fila con fondo verde suave y borde izquierdo verde (`data-contratado`), con la leyenda "Contratado para este requerimiento".
+- **Internos contratados en otro requerimiento:** siguen apareciendo, con la fila en gris (`data-contratado-otro`, `title="Contratado en «…»"`), el subtítulo "Rol · Contratado" y la leyenda "Contratado en otro requerimiento". Al liberarlos dejan de verse en gris.
+- **Liberados de este requerimiento:** fila atenuada (`data-liberado`) con el subtítulo "Liberado · motivo · fecha" y sin acciones; no se pueden volver a avanzar en el mismo requerimiento.
 - La coincidencia se calcula con `App\Services\Postulacion\CoincidenciaHabilidades`, compartida con el perfil, que pinta en verde las habilidades que coinciden y en rojo las que no.
 
 #### Sección 2: Panel Consolidado de Evaluados y Contratación
 - Muestra en tiempo real todos los postulantes del requerimiento con estado `evaluado` o `contratado`.
+- El modal "Contratar" incluye la **fecha de fin de contrato** opcional (`fin_contrato`, no anterior a hoy).
+- Cada contratado tiene el botón **"Liberar"** (`contrataciones/partials/modal-liberar.blade.php`), el mismo del módulo Contrataciones.
 - Se actualiza al recargar la página después de cada acción (Avanzar, Degradar, Contratar); no tiene botón de refresco manual.
 - Columnas: Nombre completo, Origen (`<x-badge>`: Interno / CV / LinkedIn), Estado actual, Acciones.
 - **Acción "Degradar":** Cambia de `evaluado` a `inicial`.
@@ -149,6 +153,7 @@ Administrar el proceso de captación y evaluación de candidatos por requerimien
 - Generación de PDF institucional con:
   * Encabezado corporativo, datos del requerimiento y reclutador.
   * Lista detallada de los postulantes contratados.
+- Al emitirse, el acta guarda una copia de los contratados en `acta_contratacion.contratados` (json: postulacion_id, nombre, correo, celular, origen). La verificación pública lee esa copia, así que liberar a alguien después no altera un acta emitida.
   * Hash criptográfico SHA-256 de integridad y código QR de validación.
 - El PDF se almacena en `storage/app/private/actas/acta_{requerimiento}_{acta}.pdf`, se registra el hash binario en `acta_contratacion.hash_archivo` y se descarga como `acta_requerimiento_{id}.pdf`.
 - El código QR apunta a la verificación pública `GET /verificar-acta/{hash}`.
@@ -229,7 +234,9 @@ Administrar el proceso de captación y evaluación de candidatos por requerimien
 - Los logs de la integración con n8n no registran el cuerpo de la respuesta ni rutas absolutas, para no persistir datos personales.
 - La coincidencia de internos se calcula con `(coincidencias / total habilidades técnicas) * 100`, sin distinguir mayúsculas y ordenando de forma descendente.
 - Solo se consideran empleados con `activo = 1`.
-- Un candidato contratado no puede degradarse ni volver a contratarse.
+- Un candidato contratado no puede degradarse ni volver a contratarse. Uno liberado queda como historial: no cambia de etapa ni se vuelve a contratar en el mismo requerimiento.
+- Solo las postulaciones `contratado` ocupan vacantes: liberar en un requerimiento `firmado` libera la vacante automáticamente.
+- Estado del requerimiento `finalizado`: ya no se necesita personal y el pipeline queda cerrado. Se llega con el botón "Finalizar" (admin) o al liberar al último contratado porque el puesto terminó. Detalle en `docs/contrataciones/CONTRATACIONES_SPEC.md` §7.
 - Al contratar la última vacante, el requerimiento pasa a `completo`.
 - El acta requiere `password => required|current_password`; una contraseña incorrecta devuelve `Contraseña incorrecta` y no crea registros ni archivos.
 - La suite `PostulacionTest` cubre cálculo de coincidencia, transiciones de estado, límite de vacantes, carga de CV con webhook n8n simulado (`Http::fake`), descarga autenticada del CV, filtros y firma del acta.

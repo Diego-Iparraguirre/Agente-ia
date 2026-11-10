@@ -13,6 +13,25 @@ class Postulacion extends Model
 
     public const ESTADO_CONTRATADO = 'contratado';
 
+    /**
+     * Hire that ended (end of contract, resignation, ...). Kept as history.
+     */
+    public const ESTADO_LIBERADO = 'liberado';
+
+    /**
+     * Release reasons: key => label.
+     *
+     * @var array<string, string>
+     */
+    public const MOTIVOS_LIBERACION = [
+        'fin_contrato' => 'Fin de contrato',
+        'no_renovacion' => 'No renovación',
+        'requerimiento_finalizado' => 'Requerimiento finalizado',
+        'renuncia' => 'Renuncia',
+        'despido' => 'Despido',
+        'otro' => 'Otro motivo',
+    ];
+
     protected $table = 'postulacion';
 
     protected $attributes = [
@@ -28,19 +47,34 @@ class Postulacion extends Model
         'doc_solicitud',
         'fec_postulacion',
         'estado',
+        'contratado_at',
+        'fin_contrato',
+        'liberado_at',
+        'motivo_liberacion',
+        'observacion_liberacion',
     ];
 
     protected $casts = [
         'fec_postulacion' => 'date',
+        'contratado_at' => 'datetime',
+        'fin_contrato' => 'date',
+        'liberado_at' => 'date',
     ];
 
     /**
-     * Assign the application date automatically when it is not provided.
+     * Assign the application date automatically when it is not provided, and the hire
+     * date whenever an application becomes hired.
      */
     protected static function booted(): void
     {
         static::creating(function (Postulacion $postulacion): void {
             $postulacion->fec_postulacion ??= now()->toDateString();
+        });
+
+        static::saving(function (Postulacion $postulacion): void {
+            if ($postulacion->estado === self::ESTADO_CONTRATADO && $postulacion->contratado_at === null) {
+                $postulacion->contratado_at = now();
+            }
         });
     }
 
@@ -89,6 +123,24 @@ class Postulacion extends Model
     public function estaContratada(): bool
     {
         return $this->estado === self::ESTADO_CONTRATADO;
+    }
+
+    public function estaLiberada(): bool
+    {
+        return $this->estado === self::ESTADO_LIBERADO;
+    }
+
+    public function motivoLiberacionEtiqueta(): ?string
+    {
+        return $this->motivo_liberacion ? (self::MOTIVOS_LIBERACION[$this->motivo_liberacion] ?? $this->motivo_liberacion) : null;
+    }
+
+    /**
+     * Days until the agreed contract end (negative when it already passed), or null without end date.
+     */
+    public function diasParaFinContrato(): ?int
+    {
+        return $this->fin_contrato ? (int) today()->diffInDays($this->fin_contrato, false) : null;
     }
 
     /**

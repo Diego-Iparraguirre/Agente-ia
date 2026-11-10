@@ -80,6 +80,19 @@ return [
 
     'locale' => env('APP_LOCALE', 'en'),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Sales site mode
+    |--------------------------------------------------------------------------
+    |
+    | true: this installation is the vendor sales site (landing page with
+    | "Contáctanos" and the demo). false: a customer installation, where "/"
+    | goes straight to the login and the sales routes are disabled.
+    |
+    */
+
+    'sitio_venta' => (bool) env('SITIO_VENTA', true),
+
     'fallback_locale' => env('APP_FALLBACK_LOCALE', 'en'),
 
     'faker_locale' => env('APP_FAKER_LOCALE', 'en_US'),

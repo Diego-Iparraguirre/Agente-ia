@@ -22,12 +22,12 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
-use Tests\Concerns\ConPlanPremium;
+use Tests\Concerns\ConPlanSuperior;
 use Tests\TestCase;
 
 class PostulacionTest extends TestCase
 {
-    use ConPlanPremium;
+    use ConPlanSuperior;
     use RefreshDatabase;
 
     private User $user;
@@ -53,7 +53,7 @@ class PostulacionTest extends TestCase
         $this->actingAs($this->user);
 
         // Pipeline tests exercise the AI agents (CV extraction and LinkedIn scan).
-        $this->activarPlanPremium();
+        $this->activarPlanSuperior();
 
         $this->rol = Rol::create(['nombre_rol' => 'Reclutador']);
         $this->departamento = Departamento::create(['nombre_departamento' => 'Tecnología']);
@@ -772,7 +772,8 @@ class PostulacionTest extends TestCase
         // Hired rows are highlighted and listed first in their tables.
         $this->assertSame(2, substr_count($html, 'data-contratado'));
         $this->assertLessThan(strpos($html, 'Iván Inicial'), strpos($html, 'Carla Contratada'));
-        $this->assertLessThan(strpos($html, 'Abel Experto'), strpos($html, 'Zoe Interna'));
+        // Internal candidates are ordered by match only: Abel (100%) before Zoe (hired here, 0%).
+        $this->assertLessThan(strpos($html, 'Zoe Interna'), strpos($html, 'Abel Experto'));
         $this->assertStringContainsString('Contratado para este requerimiento', $html);
 
         // Same columns and match info in every tab, without the "Coincide en" detail.
@@ -795,6 +796,31 @@ class PostulacionTest extends TestCase
         $this->assertStringContainsString('Degradar', $tabla);
         $this->assertStringNotContainsString('Evaluado', $tabla);
         $this->assertStringNotContainsString('Inicial', $tabla);
+    }
+
+    public function test_internal_employee_hired_for_another_requirement_is_shown_in_gray(): void
+    {
+        $otro = $this->crearRequerimiento(['titulo' => 'Soporte Técnico']);
+        $actual = $this->crearRequerimiento(['titulo' => 'Desarrollador PHP']);
+
+        $asignada = $this->crearEmpleado(['nombres' => 'Gina', 'apellidos' => 'Asignada', 'correo' => 'gina@example.com'], ['PHP', 'Laravel']);
+        Postulacion::create([
+            'fk_persona' => $asignada->fk_persona,
+            'fk_requerimiento' => $otro->id,
+            'fk_origen' => OrigenCandidato::idPorNombre(OrigenCandidato::INTERNO),
+            'estado' => Postulacion::ESTADO_CONTRATADO,
+        ]);
+        $this->crearEmpleado(['nombres' => 'Beto', 'apellidos' => 'Libre', 'correo' => 'beto@example.com'], ['PHP']);
+
+        $html = $this->get(route('postulaciones.show', $actual))->assertOk()->getContent();
+
+        $this->assertSame(1, substr_count($html, 'data-contratado-otro title'));
+        $this->assertStringContainsString('Contratado en «Soporte Técnico»', $html);
+        $this->assertStringContainsString('Reclutador · Contratado', $html);
+        $this->assertStringContainsString('Contratado en otro requerimiento', $html);
+        $this->assertStringNotContainsString('data-contratado title', $html);
+        // Still ordered by match: Gina (100%) before Beto (50%).
+        $this->assertLessThan(strpos($html, 'Beto Libre'), strpos($html, 'Gina Asignada'));
     }
 
     public function test_profile_opened_from_the_pipeline_highlights_matching_skills(): void

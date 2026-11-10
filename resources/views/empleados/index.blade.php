@@ -223,6 +223,7 @@
                                         {{ $faltantes !== [] ? 'Completar' : 'Editar' }}
                                     </x-button>
 
+                                    @if (auth()->user()?->puedeEliminarDatos())
                                     <x-confirm-modal
                                         :title="$empleado->activo ? 'Deshabilitar empleado' : 'Habilitar empleado'"
                                         :description="$empleado->activo
@@ -236,6 +237,7 @@
                                     >
                                         {{ $empleado->activo ? 'Deshabilitar' : 'Habilitar' }}
                                     </x-confirm-modal>
+                                    @endif
                                 </div>
                             </td>
                         </tr>

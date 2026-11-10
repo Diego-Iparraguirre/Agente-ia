@@ -17,7 +17,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Plans and simulated payments. The subscription is global to the organization:
- * when the admin activates Premium, the AI agents are unlocked for every user.
+ * Básico covers the whole recruitment flow; when the admin activates Superior,
+ * the AI agents are unlocked for every user.
  */
 class PlanController extends Controller
 {
@@ -39,11 +40,14 @@ class PlanController extends Controller
             : null;
 
         return view('planes.index', [
-            'planes' => Plan::query()->orderBy('precio')->get(),
+            'planes' => Plan::query()->orderBy('permite_agentes')->orderBy('precio')->get(),
             'planActual' => $this->planOrganizacion->planActual(),
             'suscripcion' => $this->planOrganizacion->suscripcionVigente()?->load('user'),
             'suscripcionVencida' => $this->planOrganizacion->suscripcionVencida(),
-            'planMensual' => $this->planOrganizacion->planMensual(),
+            'mensuales' => [
+                Plan::NIVEL_BASICO => $this->planOrganizacion->planMensual(Plan::NIVEL_BASICO),
+                Plan::NIVEL_SUPERIOR => $this->planOrganizacion->planMensual(Plan::NIVEL_SUPERIOR),
+            ],
             'pagos' => $pagos,
         ]);
     }
@@ -138,36 +142,12 @@ class PlanController extends Controller
     }
 
     /**
-     * Downgrade the organization to the Free plan.
-     */
-    public function volverAGratuito(Request $request): RedirectResponse
-    {
-        abort_unless($request->user()->puedeGestionarPlan(), 403, 'Solo un administrador puede cambiar el plan.');
-
-        if ($this->planOrganizacion->planActual()->esGratuito()) {
-            return redirect()->route('planes.index')->with('warning', 'La organización ya está en el plan gratuito.');
-        }
-
-        $this->planOrganizacion->volverAGratuito($request->user());
-
-        auditar('plan.gratuito', 'Cambió la organización al plan gratuito');
-
-        return redirect()
-            ->route('planes.index')
-            ->with('success', 'La organización volvió al plan gratuito. Los agentes de IA quedaron deshabilitados.');
-    }
-
-    /**
      * Warning when the plan cannot be contracted, or null when the checkout can proceed.
      */
     private function avisoContratacion(Plan $plan): ?string
     {
-        if ($plan->esGratuito()) {
-            return 'El plan gratuito no requiere pago.';
-        }
-
         // A plan without expiration cannot be bought twice; recurring plans can be renewed.
-        if ($this->planOrganizacion->planActual()->is($plan) && ! $plan->esRecurrente()) {
+        if ($this->planOrganizacion->planActual()?->is($plan) === true && ! $plan->esRecurrente()) {
             return 'La organización ya tiene el plan '.$plan->nombre_plan.' activo.';
         }
 

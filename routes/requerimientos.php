@@ -14,7 +14,7 @@ Route::post('/requerimientos', [RequerimientoController::class, 'store'])
 
 // Proxy to the n8n profile assistant (AI agent): keeps the webhook URL server-side.
 Route::post('/requerimientos/asistente', [RequerimientoController::class, 'asistente'])
-    ->middleware('agentes')
+    ->middleware('agentes:asistente')
     ->name('requerimientos.asistente');
 
 Route::get('/requerimientos/{requerimiento}', [RequerimientoController::class, 'show'])
@@ -27,6 +27,7 @@ Route::put('/requerimientos/{requerimiento}', [RequerimientoController::class, '
     ->name('requerimientos.update');
 
 Route::delete('/requerimientos/{requerimiento}', [RequerimientoController::class, 'destroy'])
+    ->middleware('sin-demo')
     ->name('requerimientos.destroy');
 
 Route::post('/requerimientos/{requerimiento}/aprobar', [RequerimientoController::class, 'aprobar'])

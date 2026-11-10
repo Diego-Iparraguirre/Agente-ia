@@ -32,6 +32,11 @@ class MetricasDashboard
         'anio' => 'Este año',
     ];
 
+    /**
+     * States of an application that was hired at some point (released hires included).
+     */
+    private const FUE_CONTRATADO = [Postulacion::ESTADO_CONTRATADO, Postulacion::ESTADO_LIBERADO];
+
     public function periodoValido(?string $periodo): string
     {
         return array_key_exists((string) $periodo, self::PERIODOS) ? (string) $periodo : '30';
@@ -65,10 +70,11 @@ class MetricasDashboard
         $vacantesTotales = (int) $abiertos->sum('cantidad_vacantes');
         $cubiertas = (int) $abiertos->sum(fn (Requerimiento $r): int => min($r->postulaciones_contratadas_count, $r->cantidad_vacantes));
 
+        // Hires by hire date: later releases still count as hires of their period.
         $contratadas = fn (Carbon $inicio, ?Carbon $fin = null): int => Postulacion::query()
-            ->where('estado', Postulacion::ESTADO_CONTRATADO)
-            ->where('updated_at', '>=', $inicio)
-            ->when($fin, fn ($q) => $q->where('updated_at', '<', $fin))
+            ->whereNotNull('contratado_at')
+            ->where('contratado_at', '>=', $inicio)
+            ->when($fin, fn ($q) => $q->where('contratado_at', '<', $fin))
             ->count();
 
         return [
@@ -108,6 +114,19 @@ class MetricasDashboard
 
         if (($incompletos = count(Empleado::idsActivosIncompletos())) > 0) {
             $avisos[] = ['tipo' => 'warning', 'mensaje' => $incompletos.' '.($incompletos === 1 ? 'empleado tiene' : 'empleados tienen').' datos incompletos.', 'enlace' => route('empleados.index', ['incompletos' => 1]), 'accion' => 'Completar'];
+        }
+
+        if ($usuario->puedeGestionarPostulaciones()) {
+            $porTerminar = Postulacion::query()->where('estado', Postulacion::ESTADO_CONTRATADO)->whereBetween('fin_contrato', [$hoy->toDateString(), $hoy->copy()->addDays(15)->toDateString()])->count();
+            $terminados = Postulacion::query()->where('estado', Postulacion::ESTADO_CONTRATADO)->whereDate('fin_contrato', '<', $hoy)->count();
+
+            if ($terminados > 0) {
+                $avisos[] = ['tipo' => 'error', 'mensaje' => $terminados.' '.($terminados === 1 ? 'contrato ya pasó su fecha de fin y sigue activo.' : 'contratos ya pasaron su fecha de fin y siguen activos.'), 'enlace' => route('contrataciones.index', ['fin' => 'vencido']), 'accion' => 'Liberar'];
+            }
+
+            if ($porTerminar > 0) {
+                $avisos[] = ['tipo' => 'warning', 'mensaje' => $porTerminar.' '.($porTerminar === 1 ? 'contrato termina' : 'contratos terminan').' en los próximos 15 días.', 'enlace' => route('contrataciones.index', ['fin' => 'proximo']), 'accion' => 'Revisar'];
+            }
         }
 
         if (($escaneos = EscaneoLinkedin::query()->activos()->count()) > 0) {
@@ -177,7 +196,7 @@ class MetricasDashboard
             [
                 'titulo' => 'Crea y firma tu primer requerimiento',
                 'descripcion' => 'Al firmarlo se abre su proceso de postulación.',
-                'hecho' => Requerimiento::query()->whereIn('estado', ['firmado', 'completo'])->exists(),
+                'hecho' => Requerimiento::query()->whereIn('estado', ['firmado', 'completo', Requerimiento::ESTADO_FINALIZADO])->exists(),
                 'enlace' => route('requerimientos.create'),
                 'accion' => 'Crear',
             ],
@@ -194,8 +213,8 @@ class MetricasDashboard
         $postulaciones = Postulacion::query()->where('created_at', '>=', $this->rango($periodo)['desde']);
 
         $total = (clone $postulaciones)->count();
-        $evaluados = (clone $postulaciones)->whereIn('estado', [Postulacion::ESTADO_EVALUADO, Postulacion::ESTADO_CONTRATADO])->count();
-        $contratados = (clone $postulaciones)->where('estado', Postulacion::ESTADO_CONTRATADO)->count();
+        $evaluados = (clone $postulaciones)->whereIn('estado', [Postulacion::ESTADO_EVALUADO, ...self::FUE_CONTRATADO])->count();
+        $contratados = (clone $postulaciones)->whereIn('estado', self::FUE_CONTRATADO)->count();
 
         $porcentaje = fn (int $valor): int => $total > 0 ? (int) round($valor / $total * 100) : 0;
 
@@ -222,7 +241,7 @@ class MetricasDashboard
                     ->whereHas('origen', fn ($q) => $q->where('nombre_origen', $origen));
 
                 $postulantes = (clone $consulta)->count();
-                $contratados = (clone $consulta)->where('estado', Postulacion::ESTADO_CONTRATADO)->count();
+                $contratados = (clone $consulta)->whereIn('estado', self::FUE_CONTRATADO)->count();
 
                 return [
                     'origen' => $origen === OrigenCandidato::INTERNO ? 'Internos' : $origen,
@@ -242,7 +261,8 @@ class MetricasDashboard
     public function tiempoContratacion(string $periodo): array
     {
         $dias = Requerimiento::query()
-            ->where('estado', 'completo')
+            ->whereIn('estado', ['completo', Requerimiento::ESTADO_FINALIZADO])
+            ->whereNotNull('completado_at')
             ->where('completado_at', '>=', $this->rango($periodo)['desde'])
             ->get(['id', 'completado_at'])
             ->map(function (Requerimiento $requerimiento): ?int {

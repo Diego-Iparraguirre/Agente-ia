@@ -31,6 +31,7 @@
                 'pendiente' => 'Pendientes',
                 'firmado' => 'Firmados',
                 'completo' => 'Completos',
+                'finalizado' => 'Finalizados',
             ];
             $filtroLabel = 'mb-1 block text-xs font-semibold uppercase tracking-wider text-stone-700';
             $filtroInput = 'block w-full rounded-lg border-stone-300 bg-white py-2 px-3 text-sm text-stone-900 placeholder:text-stone-400 shadow-sm focus:border-amber-900 focus:ring-amber-900';
@@ -148,6 +149,7 @@
                             'pendiente' => ['variante' => 'pending', 'etiqueta' => 'Pendiente'],
                             'firmado' => ['variante' => 'success', 'etiqueta' => 'Firmado'],
                             'completo' => ['variante' => 'info', 'etiqueta' => 'Completo'],
+                            'finalizado' => ['variante' => 'danger', 'etiqueta' => 'Finalizado'],
                         ];
                         $estado = $estados[$requerimiento->estado] ?? ['variante' => 'pending', 'etiqueta' => ucfirst($requerimiento->estado)];
                     @endphp
@@ -196,7 +198,7 @@
                                             Editar
                                         </x-button>
 
-                                        @if (auth()->user()?->esAdmin())
+                                        @if (auth()->user()?->esAdmin() && auth()->user()->puedeEliminarDatos())
                                             <x-confirm-modal
                                                 title="Eliminar requerimiento"
                                                 description="¿Eliminar este requerimiento? Esta acción no se puede deshacer."

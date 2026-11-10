@@ -17,6 +17,15 @@ class ActaContratacion extends Model
         'hash_archivo',
         'ruta_documento',
         'ip_origen',
+        'contratados',
+    ];
+
+    /**
+     * `contratados`: copy of the hired people when the act was issued (name, e-mail,
+     * phone, source), so later releases never change a signed act.
+     */
+    protected $casts = [
+        'contratados' => 'array',
     ];
 
     public function requerimiento(): BelongsTo

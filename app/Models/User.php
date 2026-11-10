@@ -3,6 +3,7 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Services\Demo\CuentaDemo;
 use App\Services\Plan\PlanOrganizacion;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -31,6 +32,7 @@ class User extends Authenticatable
 
     protected $attributes = [
         'activo' => true,
+        'es_demo' => false,
     ];
 
     /** @use HasFactory<UserFactory> */
@@ -47,6 +49,7 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'activo' => 'boolean',
+            'es_demo' => 'boolean',
         ];
     }
 
@@ -106,7 +109,7 @@ class User extends Authenticatable
      */
     public function puedeGestionarUsuarios(): bool
     {
-        return $this->esAdmin();
+        return $this->esAdmin() && ! $this->esDemo();
     }
 
     /**
@@ -115,7 +118,7 @@ class User extends Authenticatable
      */
     public function puedeAdministrarSistema(): bool
     {
-        return $this->esAdmin();
+        return $this->esAdmin() && ! $this->esDemo();
     }
 
     /**
@@ -144,11 +147,25 @@ class User extends Authenticatable
     }
 
     /**
-     * Determine whether the organization plan unlocks the AI agents for this user.
-     * The subscription is global, so every user shares the same answer.
+     * Determine whether this is the public demo account of the landing page.
+     */
+    public function esDemo(): bool
+    {
+        return $this->es_demo === true;
+    }
+
+    /**
+     * Determine whether the AI agents are available for this user.
+     * The subscription is global, so every user shares the plan answer; the demo
+     * account uses them with a daily quota per visitor instead (checked per agent
+     * by the `agentes` middleware), as long as any agent has uses left.
      */
     public function tieneAgentes(): bool
     {
+        if ($this->esDemo()) {
+            return array_sum(app(CuentaDemo::class)->resumenUsos(request())) > 0;
+        }
+
         return app(PlanOrganizacion::class)->permiteAgentes();
     }
 
@@ -157,7 +174,16 @@ class User extends Authenticatable
      */
     public function puedeGestionarPlan(): bool
     {
-        return $this->esAdmin();
+        return $this->esAdmin() && ! $this->esDemo();
+    }
+
+    /**
+     * Determine whether the user can delete or disable records (requirements,
+     * employees, hirings). The demo account never can.
+     */
+    public function puedeEliminarDatos(): bool
+    {
+        return ! $this->esDemo();
     }
 
     /**

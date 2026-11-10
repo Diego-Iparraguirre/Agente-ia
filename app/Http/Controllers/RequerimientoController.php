@@ -91,7 +91,7 @@ class RequerimientoController extends Controller
 
         return [
             'q' => mb_substr(trim((string) $request->query('q')), 0, 100),
-            'estado' => in_array($estado, ['todos', 'pendiente', 'firmado', 'completo'], true) ? $estado : 'todos',
+            'estado' => in_array($estado, ['todos', 'pendiente', 'firmado', 'completo', 'finalizado'], true) ? $estado : 'todos',
             'departamento' => $departamento > 0 ? $departamento : null,
             'desde' => $fecha('desde'),
             'hasta' => $fecha('hasta'),

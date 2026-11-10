@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /**
  * The subscription is global to the organization: the active one applies to
  * every user. `fk_user` records the administrator who contracted it.
- * Paid plans expire at `vence_at`; once expired the organization is on the Free plan.
+ * Paid plans expire at `vence_at`; once expired the organization has no active plan.
  */
 class Suscripcion extends Model
 {

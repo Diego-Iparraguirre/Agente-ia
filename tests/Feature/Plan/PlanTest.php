@@ -24,12 +24,12 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
-use Tests\Concerns\ConPlanPremium;
+use Tests\Concerns\ConPlanSuperior;
 use Tests\TestCase;
 
 class PlanTest extends TestCase
 {
-    use ConPlanPremium;
+    use ConPlanSuperior;
     use RefreshDatabase;
 
     private User $admin;
@@ -47,7 +47,7 @@ class PlanTest extends TestCase
 
         $this->admin = User::factory()->admin()->create();
         $this->reclutador = User::factory()->reclutador()->create();
-        $this->premium = Plan::query()->porNombre(Plan::PREMIUM_MENSUAL)->firstOrFail();
+        $this->premium = Plan::query()->porNombre(Plan::SUPERIOR_MENSUAL)->firstOrFail();
 
         config([
             'services.n8n.requerimientos_webhook_url' => 'https://n8n.test/webhook/asistente',
@@ -56,13 +56,16 @@ class PlanTest extends TestCase
         ]);
     }
 
-    public function test_plans_are_seeded_and_the_organization_starts_on_the_free_plan(): void
+    public function test_plans_are_seeded_and_the_organization_starts_without_a_plan(): void
     {
-        $this->assertSame(['Gratuito', 'Premium Mensual', 'Premium Anual'], Plan::query()->orderBy('precio')->pluck('nombre_plan')->all());
-        $this->assertFalse(Plan::query()->porNombre(Plan::GRATUITO)->firstOrFail()->permiteAgentes());
+        $this->assertSame(
+            ['Básico Mensual', 'Superior Mensual', 'Básico Anual', 'Superior Anual'],
+            Plan::query()->orderBy('precio')->pluck('nombre_plan')->all()
+        );
+        $this->assertFalse(Plan::query()->porNombre(Plan::BASICO_MENSUAL)->firstOrFail()->permiteAgentes());
         $this->assertTrue($this->premium->permiteAgentes());
 
-        $this->assertSame(Plan::GRATUITO, app(PlanOrganizacion::class)->planActual()->nombre_plan);
+        $this->assertNull(app(PlanOrganizacion::class)->planActual());
         $this->assertFalse($this->admin->tieneAgentes());
         $this->assertFalse($this->reclutador->tieneAgentes());
 
@@ -70,12 +73,13 @@ class PlanTest extends TestCase
             ->assertOk()
             ->assertSee('Planes y pagos')
             ->assertSee('Sin agentes')
-            ->assertSee('Mejorar a Premium')
+            ->assertSee('Sin plan activo')
+            ->assertSee('Contratar Superior Mensual')
             ->assertSee('S/ 49.90')
             ->assertSee('Historial de pagos');
     }
 
-    public function test_agents_are_blocked_for_every_user_on_the_free_plan(): void
+    public function test_agents_are_blocked_for_every_user_without_the_superior_plan(): void
     {
         $requerimiento = $this->crearRequerimiento();
 
@@ -157,7 +161,6 @@ class PlanTest extends TestCase
         $this->actingAs($this->admin)->get(route('planes.index'))
             ->assertOk()
             ->assertSee('Agentes activos')
-            ->assertSee('Volver al plan gratuito')
             ->assertSee($pago->transaccion_id);
     }
 
@@ -221,9 +224,9 @@ class PlanTest extends TestCase
 
         $this->get(route('planes.index'))
             ->assertOk()
-            ->assertSee('Solicita el plan Premium Mensual al administrador')
-            ->assertSee('Solicita el plan Premium Anual al administrador')
-            ->assertDontSee('Mejorar a Premium')
+            ->assertSee('Solicita el plan Superior Mensual al administrador')
+            ->assertSee('Solicita el plan Superior Anual al administrador')
+            ->assertDontSee('Contratar Superior')
             ->assertDontSee('Historial de pagos');
 
         $this->get(route('planes.pago', $this->premium))->assertForbidden();
@@ -231,21 +234,14 @@ class PlanTest extends TestCase
             ...$this->datosFacturacion(),
             'metodo' => 'yape', 'celular' => '987654321', 'codigo_operacion' => '123456',
         ])->assertForbidden();
-        $this->post(route('planes.gratuito'))->assertForbidden();
 
         $this->assertDatabaseCount('suscripcion', 0);
     }
 
-    public function test_the_free_plan_cannot_be_paid_and_the_current_plan_can_be_renewed(): void
+    public function test_the_current_plan_can_be_renewed(): void
     {
-        $gratuito = Plan::query()->porNombre(Plan::GRATUITO)->firstOrFail();
-
-        $this->actingAs($this->admin)->get(route('planes.pago', $gratuito))
-            ->assertRedirect(route('planes.index'))
-            ->assertSessionHas('warning', 'El plan gratuito no requiere pago.');
-
         // A recurring plan that is already active can be renewed.
-        $this->activarPlanPremium($this->admin);
+        $this->activarPlanSuperior($this->admin);
 
         $this->actingAs($this->admin)->get(route('planes.pago', $this->premium))
             ->assertOk()
@@ -253,32 +249,36 @@ class PlanTest extends TestCase
             ->assertSee('Los días se suman al vencimiento actual');
     }
 
-    public function test_admin_can_downgrade_to_free_and_agents_are_locked_again(): void
+    public function test_the_basico_plan_covers_the_flow_but_keeps_the_agents_locked(): void
     {
-        $this->activarPlanPremium($this->admin);
-        $this->assertTrue($this->reclutador->tieneAgentes());
+        $basico = Plan::query()->porNombre(Plan::BASICO_MENSUAL)->firstOrFail();
 
-        $this->actingAs($this->admin)->post(route('planes.gratuito'))
-            ->assertRedirect(route('planes.index'))
-            ->assertSessionHas('success');
-
+        $this->pagarConYape($basico)->assertSessionHas('success');
         $this->olvidarPlanResuelto();
 
-        $this->assertSame(Plan::GRATUITO, app(PlanOrganizacion::class)->planActual()->nombre_plan);
+        $this->assertTrue(app(PlanOrganizacion::class)->planActual()->is($basico));
         $this->assertFalse($this->reclutador->tieneAgentes());
-        $this->assertSame(1, Suscripcion::query()->activas()->count());
 
         $this->actingAs($this->reclutador)
             ->postJson(route('requerimientos.asistente'), ['sessionId' => 'abc', 'chatInput' => 'Hola'])
             ->assertForbidden();
 
-        $this->actingAs($this->admin)->post(route('planes.gratuito'))
-            ->assertSessionHas('warning', 'La organización ya está en el plan gratuito.');
+        $this->actingAs($this->admin)->get(route('planes.index'))
+            ->assertOk()
+            ->assertSee('Mejorar a Superior Mensual');
+
+        // Upgrading to Superior keeps the paid days of Básico.
+        $vencimientoBasico = Suscripcion::vigente()->vence_at;
+        $this->pagarConYape($this->premium);
+        $this->olvidarPlanResuelto();
+
+        $this->assertTrue($this->reclutador->tieneAgentes());
+        $this->assertSame($vencimientoBasico->copy()->addDays(30)->toDateString(), Suscripcion::vigente()->vence_at->toDateString());
     }
 
     public function test_assistant_proxy_forwards_the_chat_to_n8n_on_premium(): void
     {
-        $this->activarPlanPremium($this->admin);
+        $this->activarPlanSuperior($this->admin);
 
         Http::fake(['n8n.test/*' => Http::response(['output' => 'Hola, ¿qué puesto necesitas cubrir?'])]);
 
@@ -302,10 +302,10 @@ class PlanTest extends TestCase
             ->assertStatus(503);
     }
 
-    public function test_a_queued_linkedin_scan_fails_if_the_plan_is_downgraded(): void
+    public function test_a_queued_linkedin_scan_fails_if_the_plan_expires(): void
     {
         Queue::fake();
-        $this->activarPlanPremium($this->admin);
+        $this->activarPlanSuperior($this->admin);
 
         $requerimiento = $this->crearRequerimiento();
 
@@ -313,7 +313,7 @@ class PlanTest extends TestCase
             ->post(route('postulaciones.linkedin.escanear', $requerimiento))
             ->assertSessionHas('success');
 
-        app(PlanOrganizacion::class)->volverAGratuito($this->admin);
+        Suscripcion::query()->update(['vence_at' => now()->subMinute()]);
         $this->olvidarPlanResuelto();
 
         app()->call([new EscanearLinkedinJob(EscaneoLinkedin::query()->firstOrFail()), 'handle']);
@@ -339,7 +339,7 @@ class PlanTest extends TestCase
         $this->travel(2)->days();
         $this->olvidarPlanResuelto();
 
-        $this->assertSame(Plan::GRATUITO, app(PlanOrganizacion::class)->planActual()->nombre_plan);
+        $this->assertNull(app(PlanOrganizacion::class)->planActual());
         $this->assertFalse($this->reclutador->tieneAgentes());
         $this->assertFalse($this->admin->tieneAgentes());
 
@@ -350,13 +350,13 @@ class PlanTest extends TestCase
         $this->actingAs($this->admin)->get(route('planes.index'))
             ->assertOk()
             ->assertSee('data-aviso-vencido', false)
-            ->assertSee('Tu plan Premium Mensual venció el '.$suscripcion->vence_at->format('d/m/Y'))
+            ->assertSee('Tu plan Superior Mensual venció el '.$suscripcion->vence_at->format('d/m/Y'))
             ->assertSee('Renovar plan');
     }
 
     public function test_annual_plan_lasts_365_days_and_shows_its_savings(): void
     {
-        $anual = Plan::query()->porNombre(Plan::PREMIUM_ANUAL)->firstOrFail();
+        $anual = Plan::query()->porNombre(Plan::SUPERIOR_ANUAL)->firstOrFail();
 
         $this->assertSame(10, $anual->ahorroFrente($this->premium));
 
@@ -365,7 +365,7 @@ class PlanTest extends TestCase
             ->assertSee('S/ 538.90')
             ->assertSee('por año')
             ->assertSee('Ahorra 10%')
-            ->assertSee('Mejorar a Premium Anual');
+            ->assertSee('Contratar Superior Anual');
 
         $this->pagarConYape($anual);
 
@@ -405,14 +405,14 @@ class PlanTest extends TestCase
 
     public function test_switching_from_monthly_to_annual_keeps_the_paid_days(): void
     {
-        $anual = Plan::query()->porNombre(Plan::PREMIUM_ANUAL)->firstOrFail();
+        $anual = Plan::query()->porNombre(Plan::SUPERIOR_ANUAL)->firstOrFail();
 
         $this->pagarConYape($this->premium);
         $vencimientoMensual = Suscripcion::vigente()->vence_at;
 
         $this->actingAs($this->admin)->get(route('planes.index'))
             ->assertOk()
-            ->assertSee('Cambiar a Premium Anual')
+            ->assertSee('Cambiar a Superior Anual')
             ->assertSee('Renovar');
 
         $this->travel(5)->days();
@@ -442,7 +442,7 @@ class PlanTest extends TestCase
         $this->actingAs($this->admin)->get(route('planes.index'))
             ->assertOk()
             ->assertSee('data-aviso-vencimiento', false)
-            ->assertSee('Tu plan Premium Mensual vence en 4 días.')
+            ->assertSee('Tu plan Superior Mensual vence en 4 días.')
             ->assertSee('Renovar ahora');
 
         $this->actingAs($this->reclutador)->get(route('dashboard'))
@@ -467,7 +467,7 @@ class PlanTest extends TestCase
     public function test_a_linkedin_scan_executed_after_expiration_fails(): void
     {
         Queue::fake();
-        $this->activarPlanPremium($this->admin);
+        $this->activarPlanSuperior($this->admin);
 
         $requerimiento = $this->crearRequerimiento();
 
@@ -492,13 +492,13 @@ class PlanTest extends TestCase
         $this->actingAs($this->reclutador)->get(route('dashboard'))
             ->assertOk()
             ->assertSee('Plan de la organización', false)
-            ->assertSee('Gratuito');
+            ->assertSee('Sin plan');
 
-        $this->activarPlanPremium($this->admin);
+        $this->activarPlanSuperior($this->admin);
 
         $this->actingAs($this->reclutador)->get(route('dashboard'))
             ->assertOk()
-            ->assertSee('Premium');
+            ->assertSee('Superior Mensual');
     }
 
     private function pagarConYape(Plan $plan): TestResponse

@@ -18,12 +18,12 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
-use Tests\Concerns\ConPlanPremium;
+use Tests\Concerns\ConPlanSuperior;
 use Tests\TestCase;
 
 class CandidatoExternoTest extends TestCase
 {
-    use ConPlanPremium;
+    use ConPlanSuperior;
     use RefreshDatabase;
 
     private Rol $colaborador;
@@ -42,7 +42,7 @@ class CandidatoExternoTest extends TestCase
         Http::preventStrayRequests();
 
         $this->actingAs(User::factory()->reclutador()->create());
-        $this->activarPlanPremium();
+        $this->activarPlanSuperior();
 
         Rol::forceCreate(['id' => Rol::RECLUTADOR, 'nombre_rol' => 'Reclutador']);
         $this->colaborador = Rol::forceCreate(['id' => 3, 'nombre_rol' => Rol::COLABORADOR]);
@@ -64,7 +64,7 @@ class CandidatoExternoTest extends TestCase
         $personasAntes = Persona::count();
 
         Http::fake([
-            'n8n.test/webhook/cv' => Http::response(['nombres' => 'María', 'apellidos' => 'López', 'correo' => 'maria@example.com', 'habilidades_tecnicas' => ['PHP']]),
+            'n8n.test/webhook/cv' => Http::response(['nombres' => 'María', 'apellidos' => 'López', 'correo' => 'maria@example.com', 'celular' => '+51 987 654 321', 'habilidades_tecnicas' => ['PHP']]),
             'n8n.test/webhook/linkedin' => Http::response(['candidatos' => [
                 ['nombre' => 'Lucía Vega Ramos', 'linkedin_url' => 'https://pe.linkedin.com/in/lucia'],
             ]]),
@@ -82,6 +82,7 @@ class CandidatoExternoTest extends TestCase
         $cv = CandidatoExterno::query()->where('correo', 'maria@example.com')->firstOrFail();
         $this->assertNotNull($cv->cv_ruta);
         $this->assertSame(['PHP'], $cv->habilidadesTecnicas());
+        $this->assertSame('987654321', $cv->celular);
 
         $linkedin = CandidatoExterno::query()->where('enlace_linkedin', 'https://pe.linkedin.com/in/lucia')->firstOrFail();
         $this->assertSame('Lucía Vega Ramos', $linkedin->nombre_completo);

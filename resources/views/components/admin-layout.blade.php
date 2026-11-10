@@ -60,6 +60,25 @@
                     @endisset
                 </header>
 
+                @if (auth()->user()?->esDemo())
+                    @php
+                        $cuentaDemo = app(\App\Services\Demo\CuentaDemo::class);
+                        $usosDemo = $cuentaDemo->resumenUsos(request());
+                        $minutosDemo = $cuentaDemo->minutosRestantes(request());
+                    @endphp
+                    <div class="flex flex-col gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8" role="status" data-banner-demo>
+                        <p>
+                            <span class="font-semibold">Estás en modo demo · quedan {{ $minutosDemo }} min.</span>
+                            Contraseña para firmar: <span class="font-mono font-semibold">{{ config('demo.password') }}</span>
+                            · Usos de IA restantes hoy:
+                            @foreach (\App\Services\Demo\CuentaDemo::AGENTES as $agente => $etiqueta)
+                                {{ $etiqueta }} <span class="font-semibold">{{ $usosDemo[$agente] }}</span>@if (! $loop->last), @endif
+                            @endforeach
+                        </p>
+                        <a href="{{ url('/').'#contacto' }}" class="shrink-0 font-semibold underline underline-offset-2 hover:text-amber-950">Contáctanos para contratar</a>
+                    </div>
+                @endif
+
                 <!-- Área de contenido -->
                 <main class="flex-1 bg-white">
                     <div class="mx-auto w-full max-w-7xl p-8">

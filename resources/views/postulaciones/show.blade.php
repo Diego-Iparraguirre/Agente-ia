@@ -5,6 +5,7 @@
         'pendiente' => ['variante' => 'pending', 'etiqueta' => 'Pendiente'],
         'firmado' => ['variante' => 'success', 'etiqueta' => 'Firmado'],
         'completo' => ['variante' => 'info', 'etiqueta' => 'Completo'],
+        'finalizado' => ['variante' => 'danger', 'etiqueta' => 'Finalizado'],
     ];
     $estadoRequerimiento = $estados[$requerimiento->estado] ?? ['variante' => 'pending', 'etiqueta' => ucfirst($requerimiento->estado)];
 
@@ -36,7 +37,34 @@
     <x-slot name="actions">
         <x-button variant="secondary" size="sm" :href="route('postulaciones.index')">Volver</x-button>
 
-        @if ($requerimiento->estaCompleto() && auth()->user()?->puedeFirmar())
+        @if ($requerimiento->puedeFinalizarse() && auth()->user()?->puedeFirmar())
+            <x-confirm-modal
+                title="Finalizar requerimiento"
+                description="Úsalo cuando el requerimiento terminó y ya no se necesita personal. El proceso de postulación se cerrará y no se podrá contratar a nadie más. El acta emitida se conserva."
+                confirm-label="Finalizar"
+                variant="danger"
+                trigger-variant="secondary"
+                trigger-size="sm"
+                :action="route('postulaciones.finalizar', $requerimiento)"
+                data-finalizar-requerimiento
+            >
+                @if ($contratados > 0)
+                    <x-slot name="body">
+                        <label class="flex items-start gap-2 rounded-lg border border-stone-200 bg-[#FAF7F2] px-3 py-3 text-sm text-stone-700">
+                            <input type="checkbox" name="liberar_contratados" value="1" checked class="mt-0.5 rounded border-stone-300 text-amber-900 focus:ring-amber-900">
+                            <span>
+                                Liberar también a {{ $contratados === 1 ? 'la persona contratada' : 'las '.$contratados.' personas contratadas' }}
+                                <span class="block text-xs text-stone-500">Motivo "Requerimiento finalizado", con fecha de hoy. Quedarán disponibles para otros requerimientos.</span>
+                            </span>
+                        </label>
+                    </x-slot>
+                @endif
+
+                Finalizar
+            </x-confirm-modal>
+        @endif
+
+        @if (($requerimiento->estaCompleto() || ($requerimiento->estaFinalizado() && $acta)) && auth()->user()?->puedeFirmar())
             <x-confirm-modal
                 :title="$acta ? 'Descargar Acta de Contratación' : 'Generar Acta de Contratación'"
                 :description="$acta
@@ -77,11 +105,11 @@
 
                 <span data-etiqueta-acta>{{ $acta ? 'Descargar acta' : 'Generar acta' }}</span>
             </x-confirm-modal>
-        @elseif ($requerimiento->estaCompleto())
+        @elseif ($requerimiento->estaCompleto() || ($requerimiento->estaFinalizado() && $acta))
             <x-button variant="success" size="sm" disabled title="Solo un administrador puede emitir el acta">
                 Generar acta
             </x-button>
-        @else
+        @elseif (! $requerimiento->estaFinalizado())
             <x-button variant="success" size="sm" disabled title="Disponible cuando se cubran todas las vacantes">
                 Generar acta
             </x-button>
@@ -474,7 +502,9 @@
                         </div>
 
                         <p class="mt-3 text-[11px] leading-relaxed text-stone-500">
-                            @if ($requerimiento->estaCompleto())
+                            @if ($requerimiento->estaFinalizado())
+                                El requerimiento fue finalizado{{ $requerimiento->finalizado_at ? ' el '.$requerimiento->finalizado_at->format('d/m/Y') : '' }}: ya no se necesita personal y el proceso de postulación está cerrado.
+                            @elseif ($requerimiento->estaCompleto())
                                 El requerimiento está completo. Puedes emitir el acta de contratación desde la cabecera.
                             @else
                                 El requerimiento se marcará como completo al cubrir todas sus vacantes.

@@ -44,12 +44,13 @@ class RetencionDatos
             // No application that is hired or belongs to a requirement still open or closed recently.
             ->whereDoesntHave('postulaciones', fn (Builder $postulacion) => $postulacion->where(
                 fn (Builder $bloqueante) => $bloqueante
-                    ->where('estado', Postulacion::ESTADO_CONTRATADO)
+                    ->whereIn('estado', [Postulacion::ESTADO_CONTRATADO, Postulacion::ESTADO_LIBERADO])
                     ->orWhereHas('requerimiento', fn (Builder $requerimiento) => $requerimiento->where(
+                        // Closed = complete or finalized; the cut-off counts from when it closed.
                         fn (Builder $abierto) => $abierto
-                            ->where('estado', '!=', 'completo')
-                            ->orWhereNull('completado_at')
-                            ->orWhere('completado_at', '>', $corte)
+                            ->whereNotIn('estado', ['completo', Requerimiento::ESTADO_FINALIZADO])
+                            ->orWhereRaw('COALESCE(finalizado_at, completado_at) IS NULL')
+                            ->orWhereRaw('COALESCE(finalizado_at, completado_at) > ?', [$corte])
                     ))
             ));
     }

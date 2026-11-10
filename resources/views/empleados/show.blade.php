@@ -208,6 +208,7 @@
 
                     @if ($empleado && ! $desdePostulaciones)
                         <div class="flex flex-wrap items-center gap-2">
+                            @if (auth()->user()?->puedeEliminarDatos())
                             <x-confirm-modal
                                 :title="$empleado->activo ? 'Deshabilitar empleado' : 'Habilitar empleado'"
                                 :description="$empleado->activo
@@ -220,6 +221,7 @@
                             >
                                 {{ $empleado->activo ? 'Deshabilitar' : 'Habilitar' }}
                             </x-confirm-modal>
+                            @endif
 
                             <x-button variant="primary" :href="route('empleados.edit', $empleado)">
                                 Editar empleado

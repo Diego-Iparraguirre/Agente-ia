@@ -26,6 +26,7 @@ class Auditoria extends Model
         'usuario' => 'Usuarios',
         'configuracion' => 'Configuración',
         'datos' => 'Retención de datos',
+        'contacto' => 'Solicitudes de contacto',
     ];
 
     protected $table = 'auditoria';
