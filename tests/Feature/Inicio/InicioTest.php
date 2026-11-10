@@ -29,14 +29,21 @@ class InicioTest extends TestCase
             ->assertSee('Funciones principales')
             ->assertSee('Verificar un documento')
             ->assertSee('Planes y precios')
-            ->assertSee('Premium Mensual')
+            ->assertSee('Plan Básico')
+            ->assertSee('S/ 29.90')
+            ->assertSee('Plan Superior')
             ->assertSee('S/ 49.90')
-            ->assertSee('Premium Anual')
-            ->assertSee('Ahorra 10%')
-            ->assertSee(route('login'), false)
-            ->assertSee(route('register'), false)
-            ->assertSee('Iniciar sesión')
-            ->assertSee('Registrarse')
+            ->assertSee('S/ 538.90')
+            ->assertSee('ahorra 10%')
+            ->assertDontSee('Gratuito')
+            ->assertDontSee('Iniciar sesión')
+            ->assertSee('Probar aplicación')
+            ->assertSee(route('demo.ingresar'), false)
+            ->assertSee('Contáctanos')
+            ->assertSee(route('contacto.store'), false)
+            ->assertSee('data-formulario-contacto', false)
+            ->assertDontSee('Registrarse')
+            ->assertDontSee('Crear cuenta')
             ->assertSee(route('politicas.privacidad'), false)
             ->assertDontSee('Laravel')
             ->assertDontSee('Ir al panel');
@@ -48,7 +55,29 @@ class InicioTest extends TestCase
             ->get('/')
             ->assertOk()
             ->assertSee('Ir al panel')
-            ->assertDontSee('Ya tengo cuenta');
+            ->assertDontSee('data-probar-demo', false);
+    }
+
+    public function test_customer_installations_have_no_sales_page(): void
+    {
+        config(['app.sitio_venta' => false]);
+
+        $this->get('/')->assertRedirect(route('login'));
+        $this->post(route('demo.ingresar'))->assertNotFound();
+        $this->post(route('contacto.store'), ['nombres' => 'Ana'])->assertNotFound();
+        $this->get(route('login'))->assertOk()->assertDontSee('Contáctanos');
+
+        $this->actingAs(User::factory()->create())->get('/')->assertRedirect(route('dashboard'));
+    }
+
+    public function test_the_demo_button_is_hidden_when_the_demo_is_disabled(): void
+    {
+        config(['demo.habilitada' => false]);
+
+        $this->get('/')
+            ->assertOk()
+            ->assertDontSee('Probar aplicación')
+            ->assertSee('Contáctanos');
     }
 
     public function test_document_codes_open_the_right_public_verification(): void

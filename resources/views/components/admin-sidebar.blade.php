@@ -132,7 +132,7 @@
             @php
                 $servicioPlan = app(\App\Services\Plan\PlanOrganizacion::class);
                 $planOrganizacion = $servicioPlan->planActual();
-                $suscripcionOrganizacion = $planOrganizacion->esRecurrente() ? $servicioPlan->suscripcionVigente() : null;
+                $suscripcionOrganizacion = $planOrganizacion?->esRecurrente() ? $servicioPlan->suscripcionVigente() : null;
             @endphp
 
             <a
@@ -148,7 +148,7 @@
                         </span>
                     @endif
                 </span>
-                <x-badge :variant="$planOrganizacion->permiteAgentes() ? 'success' : 'danger'">{{ $planOrganizacion->nombre_plan }}</x-badge>
+                <x-badge :variant="$planOrganizacion === null ? 'danger' : ($planOrganizacion->permiteAgentes() ? 'success' : 'pending')">{{ $planOrganizacion?->nombre_plan ?? 'Sin plan' }}</x-badge>
             </a>
 
             <div class="flex items-center gap-3">

@@ -22,7 +22,7 @@
         ],
         [
             'titulo' => 'Planes y comprobantes',
-            'texto' => 'Activa el plan Premium para toda tu organización y descarga tu factura o boleta electrónica con el IGV desglosado.',
+            'texto' => 'Activa el plan Básico o Superior para toda tu organización y descarga tu factura o boleta electrónica con el IGV desglosado.',
             'icono' => 'M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 2.25h3m-3.75 3h15a2.25 2.25 0 002.25-2.25V6.75A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25v10.5A2.25 2.25 0 004.5 19.5z',
         ],
         [
@@ -32,8 +32,12 @@
         ],
     ];
     $check = 'M4.5 12.75l6 6 9-13.5';
-    $planMensual = $planes->firstWhere('nombre_plan', \App\Models\Plan::PREMIUM_MENSUAL);
     $errorVerificacion = $errors->verificacion->first('codigo');
+    $erroresContacto = $errors->contacto;
+    $inputClass = 'block w-full rounded-lg border-stone-300 bg-white py-2.5 px-3 text-sm text-stone-900 placeholder:text-stone-400 shadow-sm focus:border-amber-900 focus:ring-amber-900';
+    $inputError = 'border-red-400 focus:border-red-500 focus:ring-red-200';
+    $labelClass = 'mb-1 block text-xs font-semibold uppercase tracking-wider text-stone-700';
+    $incluyeBase = ['Requerimientos con firma digital y PDF', 'Pipeline de candidatos internos', 'Contrataciones y actas con QR', 'Dashboard, roles y auditoría'];
 @endphp
 
 <!DOCTYPE html>
@@ -50,7 +54,9 @@
 
         @vite(['resources/css/app.css', 'resources/js/app.js'])
     </head>
-    <body class="bg-white font-sans text-stone-900 antialiased">
+    <body class="bg-white font-sans text-stone-900 antialiased" x-data="{ planElegido: @js((string) old('fk_plan', '')) }">
+        <x-notification />
+
         {{-- Top bar --}}
         <header class="sticky top-0 z-30 border-b border-stone-200/80 bg-white/90 backdrop-blur" x-data="{ menu: false }">
             <div class="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
@@ -58,17 +64,22 @@
 
                 <nav class="hidden items-center gap-6 text-sm font-medium text-stone-600 md:flex" aria-label="Secciones">
                     <a href="#funciones" class="transition hover:text-stone-900">Funciones</a>
-                    <a href="#verificar" class="transition hover:text-stone-900">Verificar documento</a>
                     <a href="#planes" class="transition hover:text-stone-900">Planes</a>
+                    <a href="#verificar" class="transition hover:text-stone-900">Verificar documento</a>
+                    <a href="#contacto" class="transition hover:text-stone-900">Contáctanos</a>
                 </nav>
 
-                <div class="flex items-center gap-2" data-acciones-acceso>
+                <div class="flex items-center gap-3" data-acciones-acceso>
                     @auth
                         <x-button variant="primary" size="sm" :href="route('dashboard')">Ir al panel</x-button>
                     @else
-                        <x-button variant="secondary" size="sm" :href="route('login')">Iniciar sesión</x-button>
-                        @if (Route::has('register'))
-                            <x-button variant="primary" size="sm" :href="route('register')">Registrarse</x-button>
+                        @if ($demoHabilitada)
+                            <form method="POST" action="{{ route('demo.ingresar') }}">
+                                @csrf
+                                <x-button type="submit" variant="primary" size="sm">Probar aplicación</x-button>
+                            </form>
+                        @else
+                            <x-button variant="primary" size="sm" href="#contacto">Contáctanos</x-button>
                         @endif
                     @endauth
                 </div>
@@ -95,10 +106,20 @@
                             @auth
                                 <x-button variant="primary" :href="route('dashboard')" class="px-6 py-3">Ir al panel</x-button>
                             @else
-                                <x-button variant="primary" :href="route('register')" class="px-6 py-3">Crear cuenta gratis</x-button>
-                                <x-button variant="secondary" :href="route('login')" class="px-6 py-3">Ya tengo cuenta</x-button>
+                                @if ($demoHabilitada)
+                                    <form method="POST" action="{{ route('demo.ingresar') }}" data-probar-demo>
+                                        @csrf
+                                        <x-button type="submit" variant="primary" class="px-6 py-3">Probar aplicación</x-button>
+                                    </form>
+                                @endif
+                                <x-button :variant="$demoHabilitada ? 'secondary' : 'primary'" href="#contacto" class="px-6 py-3">Contáctanos</x-button>
                             @endauth
                         </div>
+                        @if ($demoHabilitada)
+                            @guest
+                                <p class="mt-3 text-xs text-stone-500">La demo usa datos de ejemplo y un número limitado de usos de los agentes de IA. No necesitas registrarte.</p>
+                            @endguest
+                        @endif
                     </div>
 
                     {{-- Illustrative preview of a requirement in the pipeline --}}
@@ -198,59 +219,185 @@
             </section>
 
             {{-- Plans --}}
-            <section id="planes" class="scroll-mt-20 bg-white">
+            <section id="planes" class="scroll-mt-20 border-b border-stone-200 bg-white">
                 <div class="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:py-20">
                     <div class="mx-auto max-w-2xl text-center">
                         <p class="text-xs font-semibold uppercase tracking-wider text-amber-900">Planes y precios</p>
-                        <h2 class="mt-2 text-3xl font-semibold tracking-tight text-stone-900">Empieza gratis y activa los agentes de IA cuando los necesites</h2>
-                        <p class="mt-3 text-stone-600">El plan se aplica a toda tu organización. Precios en soles, IGV incluido.</p>
+                        <h2 class="mt-2 text-3xl font-semibold tracking-tight text-stone-900">Elige el plan que se ajusta a tu empresa</h2>
+                        <p class="mt-3 text-stone-600">Implementamos el sistema para tu organización y el plan se aplica a todos sus usuarios. Precios en soles, IGV incluido.</p>
                     </div>
 
-                    <div class="mt-10 grid grid-cols-1 gap-6 md:grid-cols-3">
-                        @foreach ($planes as $plan)
+                    <div class="mx-auto mt-10 grid max-w-4xl grid-cols-1 gap-6 md:grid-cols-2">
+                        @foreach ($niveles as $nivel => ['mensual' => $mensual, 'anual' => $anual])
                             @php
-                                $ahorro = $planMensual ? $plan->ahorroFrente($planMensual) : null;
-                                $destacado = $plan->nombre_plan === \App\Models\Plan::PREMIUM_MENSUAL;
+                                $destacado = $mensual->esSuperior();
+                                $ahorro = $anual?->ahorroFrente($mensual);
                             @endphp
                             <article @class([
                                 'flex flex-col rounded-2xl border bg-white p-6 shadow-sm',
                                 'border-amber-900 ring-1 ring-amber-900' => $destacado,
                                 'border-stone-200' => ! $destacado,
-                            ]) data-plan="{{ $plan->nombre_plan }}">
+                            ]) data-plan="{{ $nivel }}">
                                 <div class="flex items-start justify-between gap-2">
-                                    <h3 class="text-lg font-semibold text-stone-900">{{ $plan->nombre_plan }}</h3>
+                                    <div>
+                                        <h3 class="text-lg font-semibold text-stone-900">Plan {{ $nivel }}</h3>
+                                        <p class="mt-1 text-sm text-stone-500">
+                                            {{ $destacado ? 'Todo el sistema más los agentes de IA.' : 'Todo el flujo de reclutamiento, sin agentes de IA.' }}
+                                        </p>
+                                    </div>
                                     @if ($destacado)
-                                        <x-badge variant="pending">Más elegido</x-badge>
-                                    @elseif ($ahorro)
-                                        <x-badge variant="success">Ahorra {{ $ahorro }}%</x-badge>
+                                        <x-badge variant="pending">Recomendado</x-badge>
                                     @endif
                                 </div>
-                                <p class="mt-4 flex items-baseline gap-1.5">
-                                    <span class="text-3xl font-semibold tracking-tight text-stone-900">{{ $plan->precioFormateado() }}</span>
-                                    <span class="text-sm text-stone-500">{{ $plan->periodoEtiqueta() }}</span>
+
+                                <p class="mt-5 flex items-baseline gap-1.5">
+                                    <span class="text-3xl font-semibold tracking-tight text-stone-900">{{ $mensual->precioFormateado() }}</span>
+                                    <span class="text-sm text-stone-500">{{ $mensual->periodoEtiqueta() }}</span>
                                 </p>
+                                @if ($anual)
+                                    <p class="mt-1 text-xs text-stone-500">
+                                        o {{ $anual->precioFormateado() }} {{ $anual->periodoEtiqueta() }}
+                                        @if ($ahorro)
+                                            · <span class="font-semibold text-emerald-700">ahorra {{ $ahorro }}%</span>
+                                        @endif
+                                    </p>
+                                @endif
 
                                 <ul class="mt-6 flex-1 space-y-2.5 text-sm">
-                                    @foreach (['Requerimientos con firma digital', 'Pipeline de candidatos internos', 'Actas de contratación con QR'] as $incluye)
+                                    @foreach ($incluyeBase as $incluye)
                                         <li class="flex items-start gap-2.5 text-stone-700">
                                             <svg class="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $check }}" /></svg>
                                             {{ $incluye }}
                                         </li>
                                     @endforeach
-                                    <li @class(['flex items-start gap-2.5', 'text-stone-700' => $plan->permiteAgentes(), 'text-stone-400 line-through' => ! $plan->permiteAgentes()])>
-                                        <svg @class(['mt-0.5 h-4 w-4 shrink-0', 'text-emerald-700' => $plan->permiteAgentes(), 'text-stone-300' => ! $plan->permiteAgentes()]) fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $check }}" /></svg>
+                                    <li @class(['flex items-start gap-2.5', 'text-stone-700' => $destacado, 'text-stone-400 line-through' => ! $destacado])>
+                                        <svg @class(['mt-0.5 h-4 w-4 shrink-0', 'text-emerald-700' => $destacado, 'text-stone-300' => ! $destacado]) fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $check }}" /></svg>
                                         Agentes de IA (asistente, CV y LinkedIn)
                                     </li>
                                 </ul>
 
-                                @guest
-                                    <x-button :variant="$destacado ? 'primary' : 'secondary'" :href="route('register')" class="mt-6 w-full justify-center">
-                                        {{ $plan->esGratuito() ? 'Comenzar gratis' : 'Crear cuenta' }}
-                                    </x-button>
-                                @endguest
+                                <x-button
+                                    :variant="$destacado ? 'primary' : 'secondary'"
+                                    href="#contacto"
+                                    x-on:click="planElegido = '{{ $mensual->id }}'"
+                                    class="mt-6 w-full justify-center"
+                                >
+                                    Solicitar plan {{ $nivel }}
+                                </x-button>
                             </article>
                         @endforeach
                     </div>
+
+                    @if ($demoHabilitada)
+                        @guest
+                            <p class="mt-8 text-center text-sm text-stone-600">
+                                ¿Quieres verlo antes de decidir?
+                                <button type="submit" form="form-demo-planes" class="font-semibold text-amber-900 underline underline-offset-2 hover:text-amber-950">Prueba la aplicación</button>
+                                con datos de ejemplo.
+                            </p>
+                            <form id="form-demo-planes" method="POST" action="{{ route('demo.ingresar') }}" class="hidden">@csrf</form>
+                        @endguest
+                    @endif
+                </div>
+            </section>
+
+            {{-- Contact --}}
+            <section id="contacto" class="scroll-mt-20 bg-[#FAF7F2]">
+                <div class="mx-auto grid max-w-6xl grid-cols-1 gap-10 px-4 py-16 sm:px-6 lg:grid-cols-5 lg:py-20">
+                    <div class="lg:col-span-2">
+                        <p class="text-xs font-semibold uppercase tracking-wider text-amber-900">Contáctanos</p>
+                        <h2 class="mt-2 text-3xl font-semibold tracking-tight text-stone-900">Llevemos {{ config('app.name') }} a tu empresa</h2>
+                        <p class="mt-3 text-stone-600">
+                            Cuéntanos sobre tu organización. Te ayudamos a elegir el plan, implementamos el sistema con tu base de datos (o con la nuestra si no tienes una) y creamos las cuentas de tu equipo.
+                        </p>
+                        <ul class="mt-6 space-y-3 text-sm text-stone-700">
+                            @foreach (['Te respondemos en menos de 24 horas hábiles.', 'Implementación y capacitación para tu equipo.', 'Pagos con Yape, Plin o tarjeta y comprobante electrónico.'] as $punto)
+                                <li class="flex items-start gap-2.5">
+                                    <svg class="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $check }}" /></svg>
+                                    {{ $punto }}
+                                </li>
+                            @endforeach
+                        </ul>
+                    </div>
+
+                    <form method="POST" action="{{ route('contacto.store') }}" class="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm lg:col-span-3" data-formulario-contacto novalidate>
+                        @csrf
+
+                        {{-- Honeypot: hidden from people, bots fill it. --}}
+                        <div class="hidden" aria-hidden="true">
+                            <label for="sitio_web">Sitio web</label>
+                            <input id="sitio_web" name="sitio_web" type="text" tabindex="-1" autocomplete="off">
+                        </div>
+
+                        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                            @foreach ([
+                                ['nombres', 'Tu nombre', 'text', 'name', 'Ej. Ana Pérez'],
+                                ['empresa', 'Empresa', 'text', 'organization', 'Ej. Comercial Andina S.A.C.'],
+                                ['correo', 'Correo', 'email', 'email', 'nombre@empresa.pe'],
+                                ['celular', 'Celular (opcional)', 'tel', 'tel', '987654321'],
+                            ] as [$campo, $etiqueta, $tipo, $autocompletar, $ejemplo])
+                                <div>
+                                    <label for="contacto_{{ $campo }}" class="{{ $labelClass }}">{{ $etiqueta }}</label>
+                                    <input
+                                        id="contacto_{{ $campo }}"
+                                        name="{{ $campo }}"
+                                        type="{{ $tipo }}"
+                                        autocomplete="{{ $autocompletar }}"
+                                        value="{{ old($campo) }}"
+                                        placeholder="{{ $ejemplo }}"
+                                        @if ($campo !== 'celular') required @endif
+                                        @class([$inputClass, $inputError => $erroresContacto->has($campo)])
+                                    >
+                                    @if ($erroresContacto->has($campo))
+                                        <p class="mt-1 text-xs text-red-600" role="alert">{{ $erroresContacto->first($campo) }}</p>
+                                    @endif
+                                </div>
+                            @endforeach
+
+                            <div class="sm:col-span-2">
+                                <label for="contacto_fk_plan" class="{{ $labelClass }}">Plan de interés</label>
+                                <select id="contacto_fk_plan" name="fk_plan" x-model="planElegido" @class([$inputClass.' pr-9', $inputError => $erroresContacto->has('fk_plan')])>
+                                    <option value="">Aún no lo sé</option>
+                                    @foreach ($planes as $plan)
+                                        <option value="{{ $plan->id }}" @selected((string) old('fk_plan') === (string) $plan->id)>
+                                            {{ $plan->nombre_plan }} · {{ $plan->precioFormateado() }} {{ $plan->periodoEtiqueta() }}
+                                        </option>
+                                    @endforeach
+                                </select>
+                                @if ($erroresContacto->has('fk_plan'))
+                                    <p class="mt-1 text-xs text-red-600" role="alert">{{ $erroresContacto->first('fk_plan') }}</p>
+                                @endif
+                            </div>
+
+                            <div class="sm:col-span-2">
+                                <label for="contacto_mensaje" class="{{ $labelClass }}">¿Qué necesitas?</label>
+                                <textarea
+                                    id="contacto_mensaje"
+                                    name="mensaje"
+                                    rows="4"
+                                    required
+                                    maxlength="2000"
+                                    placeholder="Ej. Somos 40 colaboradores y queremos ordenar nuestros procesos de selección."
+                                    @class([$inputClass, $inputError => $erroresContacto->has('mensaje')])
+                                >{{ old('mensaje') }}</textarea>
+                                @if ($erroresContacto->has('mensaje'))
+                                    <p class="mt-1 text-xs text-red-600" role="alert">{{ $erroresContacto->first('mensaje') }}</p>
+                                @endif
+                            </div>
+
+                            <div class="sm:col-span-2">
+                                <label class="flex items-start gap-2.5 text-sm text-stone-600">
+                                    <input type="checkbox" name="politica_privacidad" value="1" @checked(old('politica_privacidad')) class="mt-0.5 rounded border-stone-300 text-amber-900 focus:ring-amber-900">
+                                    <span>Acepto la <a href="{{ route('politicas.privacidad') }}" class="font-medium text-stone-900 underline underline-offset-2 hover:text-amber-900">Política de Privacidad</a> y el tratamiento de mis datos para ser contactado.</span>
+                                </label>
+                                @if ($erroresContacto->has('politica_privacidad'))
+                                    <p class="mt-1 text-xs text-red-600" role="alert">{{ $erroresContacto->first('politica_privacidad') }}</p>
+                                @endif
+                            </div>
+                        </div>
+
+                        <x-button type="submit" variant="primary" class="mt-6 w-full justify-center">Enviar solicitud</x-button>
+                    </form>
                 </div>
             </section>
         </main>

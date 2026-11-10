@@ -18,12 +18,12 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
-use Tests\Concerns\ConPlanPremium;
+use Tests\Concerns\ConPlanSuperior;
 use Tests\TestCase;
 
 class CandidatoExternoTest extends TestCase
 {
-    use ConPlanPremium;
+    use ConPlanSuperior;
     use RefreshDatabase;
 
     private Rol $colaborador;
@@ -42,7 +42,7 @@ class CandidatoExternoTest extends TestCase
         Http::preventStrayRequests();
 
         $this->actingAs(User::factory()->reclutador()->create());
-        $this->activarPlanPremium();
+        $this->activarPlanSuperior();
 
         Rol::forceCreate(['id' => Rol::RECLUTADOR, 'nombre_rol' => 'Reclutador']);
         $this->colaborador = Rol::forceCreate(['id' => 3, 'nombre_rol' => Rol::COLABORADOR]);

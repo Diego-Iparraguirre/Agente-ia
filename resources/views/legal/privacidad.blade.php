@@ -82,8 +82,8 @@
     </div>
 
     <div class="mt-8 flex flex-col gap-3 border-t border-stone-200 pt-6 sm:flex-row sm:items-center sm:justify-between">
-        <x-button variant="secondary" :href="route('register')">
-            Volver al registro
+        <x-button variant="secondary" :href="url('/').'#contacto'">
+            Volver a Contáctanos
         </x-button>
         <a href="{{ route('login') }}" class="text-sm text-stone-600 hover:text-stone-900 underline">
             Volver a iniciar sesión

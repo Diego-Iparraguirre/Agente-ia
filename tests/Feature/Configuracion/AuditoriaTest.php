@@ -53,7 +53,7 @@ class AuditoriaTest extends TestCase
         $this->actingAs($admin);
 
         auditar('requerimiento.firmado', 'Firmó digitalmente el requerimiento «Desarrollador Backend»');
-        auditar('plan.pago', 'Pagó S/ 49.90 por Premium Mensual (Yape)');
+        auditar('plan.pago', 'Pagó S/ 49.90 por Superior Mensual (Yape)');
         $antiguo = auditar('acceso.inicio', 'Inició sesión');
         Auditoria::query()->whereKey($antiguo->id)->update(['created_at' => '2026-01-15 10:00:00']);
 

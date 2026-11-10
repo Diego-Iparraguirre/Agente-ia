@@ -25,4 +25,5 @@ Route::put('/empleados/{empleado}', [EmpleadoController::class, 'update'])
     ->name('empleados.update');
 
 Route::patch('/empleados/{empleado}/deshabilitar', [EmpleadoController::class, 'deshabilitar'])
+    ->middleware('sin-demo')
     ->name('empleados.deshabilitar');

@@ -1,7 +1,9 @@
 {{--
     "Liberar" button + modal for an active hire.
     Expects: $postulacion (estado contratado) and optionally $nombre.
+    Hidden for the demo account, which cannot release hires.
 --}}
+@if (auth()->user()?->puedeEliminarDatos())
 @php
     $nombre = $nombre ?? $postulacion->postulante()?->nombre_completo ?? 'este candidato';
     $conErrores = (string) old('liberar_id') === (string) $postulacion->id && $errors->liberacion->any();
@@ -138,3 +140,4 @@
 
     Liberar
 </x-confirm-modal>
+@endif

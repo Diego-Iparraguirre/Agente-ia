@@ -6,13 +6,23 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
+/**
+ * Paid plan of the organization. Two tiers are offered, each billed monthly or yearly:
+ * Básico (whole recruitment flow, no AI agents) and Superior (adds the AI agents).
+ */
 class Plan extends Model
 {
-    public const GRATUITO = 'Gratuito';
+    public const BASICO_MENSUAL = 'Básico Mensual';
 
-    public const PREMIUM_MENSUAL = 'Premium Mensual';
+    public const BASICO_ANUAL = 'Básico Anual';
 
-    public const PREMIUM_ANUAL = 'Premium Anual';
+    public const SUPERIOR_MENSUAL = 'Superior Mensual';
+
+    public const SUPERIOR_ANUAL = 'Superior Anual';
+
+    public const NIVEL_BASICO = 'Básico';
+
+    public const NIVEL_SUPERIOR = 'Superior';
 
     protected $table = 'plan';
 
@@ -41,22 +51,25 @@ class Plan extends Model
         return $query->where('nombre_plan', $nombre);
     }
 
-    public function esGratuito(): bool
-    {
-        return $this->nombre_plan === self::GRATUITO || (float) $this->precio <= 0;
-    }
-
     /**
-     * Paid plan that unlocks the AI agents.
+     * Higher tier: unlocks the AI agents.
      */
-    public function esPremium(): bool
+    public function esSuperior(): bool
     {
-        return $this->permiteAgentes() && ! $this->esGratuito();
+        return $this->permiteAgentes();
     }
 
     public function permiteAgentes(): bool
     {
         return $this->permite_agentes === true;
+    }
+
+    /**
+     * Tier name ("Básico" or "Superior"), regardless of the billing period.
+     */
+    public function nivel(): string
+    {
+        return $this->esSuperior() ? self::NIVEL_SUPERIOR : self::NIVEL_BASICO;
     }
 
     /**
@@ -68,12 +81,19 @@ class Plan extends Model
     }
 
     /**
+     * Whether the plan is billed yearly.
+     */
+    public function esAnual(): bool
+    {
+        return $this->esRecurrente() && $this->duracion_dias >= 365;
+    }
+
+    /**
      * Billing period shown next to the price.
      */
     public function periodoEtiqueta(): string
     {
         return match (true) {
-            $this->esGratuito() => 'sin costo',
             ! $this->esRecurrente() => 'pago único',
             $this->duracion_dias >= 365 => 'por año',
             $this->duracion_dias >= 28 && $this->duracion_dias <= 31 => 'por mes',
@@ -89,7 +109,6 @@ class Plan extends Model
         return match ($this->periodoEtiqueta()) {
             'por mes' => 'Mensual',
             'por año' => 'Anual',
-            'sin costo' => 'Gratuito',
             'pago único' => 'Pago único',
             default => 'Cada '.$this->duracion_dias.' días',
         };
@@ -126,5 +145,18 @@ class Plan extends Model
     public function precioFormateado(): string
     {
         return 'S/ '.number_format((float) $this->precio, 2);
+    }
+
+    /**
+     * Plan names grouped by tier, with their monthly and annual variants.
+     *
+     * @return array<string, array{mensual: string, anual: string}>
+     */
+    public static function niveles(): array
+    {
+        return [
+            self::NIVEL_BASICO => ['mensual' => self::BASICO_MENSUAL, 'anual' => self::BASICO_ANUAL],
+            self::NIVEL_SUPERIOR => ['mensual' => self::SUPERIOR_MENSUAL, 'anual' => self::SUPERIOR_ANUAL],
+        ];
     }
 }

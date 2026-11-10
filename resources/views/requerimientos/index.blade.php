@@ -198,7 +198,7 @@
                                             Editar
                                         </x-button>
 
-                                        @if (auth()->user()?->esAdmin())
+                                        @if (auth()->user()?->esAdmin() && auth()->user()->puedeEliminarDatos())
                                             <x-confirm-modal
                                                 title="Eliminar requerimiento"
                                                 description="¿Eliminar este requerimiento? Esta acción no se puede deshacer."

@@ -1,7 +1,10 @@
 <?php
 
 use App\Http\Middleware\AsegurarAgentesDisponibles;
+use App\Http\Middleware\BloquearAccionesDemo;
 use App\Http\Middleware\CerrarSesionDeshabilitada;
+use App\Http\Middleware\ExpirarSesionDemo;
+use App\Http\Middleware\SoloSitioVenta;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -16,10 +19,13 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->web(append: [
             CerrarSesionDeshabilitada::class,
+            ExpirarSesionDemo::class,
         ]);
 
         $middleware->alias([
             'agentes' => AsegurarAgentesDisponibles::class,
+            'sin-demo' => BloquearAccionesDemo::class,
+            'sitio-venta' => SoloSitioVenta::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

@@ -292,7 +292,7 @@
                             <span x-text="sinWebhook ? 'Sin configurar' : (completado ? 'Completado' : (cargando ? 'Escribiendo…' : 'En línea'))"></span>
                         </span>
                         @else
-                            <x-badge variant="pending">Premium</x-badge>
+                            <x-badge variant="pending">Superior</x-badge>
                         @endif
                     </div>
 
@@ -381,7 +381,7 @@
                         <div class="mt-4">
                             @include('planes.partials.bloqueo-premium', [
                                 'funcion' => 'Asistente de perfil con IA',
-                                'descripcion' => 'El agente te ayuda a definir el puesto, sugiere el título y completa las habilidades técnicas y blandas. Está disponible en el plan Premium; mientras tanto puedes completar el formulario manualmente.',
+                                'descripcion' => 'El agente te ayuda a definir el puesto, sugiere el título y completa las habilidades técnicas y blandas. Está disponible en el plan Superior; mientras tanto puedes completar el formulario manualmente.',
                             ])
                         </div>
                     @endif

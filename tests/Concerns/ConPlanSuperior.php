@@ -8,20 +8,20 @@ use App\Models\User;
 use App\Services\Plan\PlanOrganizacion;
 
 /**
- * Activates the Premium plan for the organization so the AI agent features
+ * Activates the Superior plan for the organization so the AI agent features
  * (assistant, CV extraction, LinkedIn scan) are available in the test.
  */
-trait ConPlanPremium
+trait ConPlanSuperior
 {
-    protected function activarPlanPremium(?User $admin = null, string $plan = Plan::PREMIUM_MENSUAL): Suscripcion
+    protected function activarPlanSuperior(?User $admin = null, string $plan = Plan::SUPERIOR_MENSUAL): Suscripcion
     {
-        $planPremium = Plan::query()->porNombre($plan)->firstOrFail();
+        $planSuperior = Plan::query()->porNombre($plan)->firstOrFail();
 
         $suscripcion = Suscripcion::create([
             'fk_user' => ($admin ?? User::factory()->admin()->create())->getKey(),
-            'fk_plan' => $planPremium->getKey(),
+            'fk_plan' => $planSuperior->getKey(),
             'estado' => true,
-            'vence_at' => now()->addDays($planPremium->duracion_dias),
+            'vence_at' => now()->addDays($planSuperior->duracion_dias),
         ]);
 
         $this->olvidarPlanResuelto();

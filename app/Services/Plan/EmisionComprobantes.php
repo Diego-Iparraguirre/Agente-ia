@@ -93,7 +93,7 @@ class EmisionComprobantes
                 'receptor_razon_social' => $receptor['razon_social'],
                 'receptor_direccion' => $receptor['direccion'],
                 'receptor_correo' => $receptor['correo'],
-                'descripcion' => 'Suscripción Plan '.($plan?->nombre_plan ?? 'Premium').' - Acceso Agentes IA',
+                'descripcion' => 'Suscripción Plan '.($plan?->nombre_plan ?? 'Superior').($plan?->permiteAgentes() === false ? ' - Gestión de reclutamiento' : ' - Acceso Agentes IA'),
                 'moneda' => (string) config('facturacion.moneda', 'PEN'),
                 ...$montos,
                 'emitido_at' => $emitidoAt,

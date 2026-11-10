@@ -11,6 +11,10 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', [InicioController::class, 'index'])->name('inicio');
 Route::get('/verificar-documento', [InicioController::class, 'verificarDocumento'])->name('inicio.verificar');
 
+// Sales channel of the landing page: contact requests and the one-click demo.
+require __DIR__.'/contacto.php';
+require __DIR__.'/demo.php';
+
 Route::get('/dashboard', [DashboardController::class, 'index'])
     ->middleware(['auth', 'verified'])
     ->name('dashboard');

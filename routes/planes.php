@@ -9,9 +9,6 @@ Route::get('/planes', [PlanController::class, 'index'])
 Route::get('/planes/pagos/{pago}/comprobante', [PlanController::class, 'descargarComprobante'])
     ->name('planes.comprobante');
 
-Route::post('/planes/gratuito', [PlanController::class, 'volverAGratuito'])
-    ->name('planes.gratuito');
-
 Route::get('/planes/{plan}/pago', [PlanController::class, 'pago'])
     ->name('planes.pago');
 

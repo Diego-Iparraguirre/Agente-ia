@@ -7,6 +7,7 @@ use App\Http\Controllers\Configuracion\IntegracionController;
 use App\Http\Controllers\Configuracion\RetencionController;
 use App\Http\Controllers\Configuracion\SeguridadController;
 use App\Http\Controllers\Configuracion\UsuarioController;
+use App\Http\Controllers\Contacto\ContactoController;
 use Illuminate\Support\Facades\Route;
 
 // Option "Datos de la empresa" (default option of Configuración).
@@ -81,3 +82,10 @@ Route::delete('/configuracion/seguridad/sesiones/{sesion}', [SeguridadController
 
 Route::post('/configuracion/seguridad/sesiones/cerrar-otras', [SeguridadController::class, 'cerrarOtras'])
     ->name('configuracion.seguridad.sesiones.cerrar-otras');
+
+// Option "Solicitudes de contacto" (sales channel of the landing page).
+Route::get('/configuracion/contacto', [ContactoController::class, 'index'])
+    ->name('configuracion.contacto.index');
+
+Route::patch('/configuracion/contacto/{solicitud}/atendido', [ContactoController::class, 'marcarAtendido'])
+    ->name('configuracion.contacto.atendido');
