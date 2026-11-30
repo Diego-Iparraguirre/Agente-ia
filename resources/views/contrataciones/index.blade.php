@@ -13,7 +13,7 @@
         $campo = 'block w-full rounded-lg border-stone-300 bg-white py-2 pl-3 pr-9 text-sm text-stone-900 shadow-sm focus:border-amber-900 focus:ring-amber-900';
     @endphp
 
-    <div class="-m-8 min-h-[calc(100vh-4rem)] bg-white p-8">
+    <div>
         <div class="space-y-6">
             <header>
                 <p class="text-xs font-semibold uppercase tracking-wider text-amber-900">Gestión de personal</p>

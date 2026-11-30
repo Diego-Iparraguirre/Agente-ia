@@ -36,6 +36,8 @@
         </header>
 
         <main class="mx-auto w-full max-w-4xl px-4 py-8 sm:px-6 sm:py-12">
+            <x-aviso-archivo-verificado />
+
             @if ($firma && $requerimiento)
                 <section class="rounded-xl border border-emerald-300 bg-emerald-50 p-6 shadow-sm">
                     <div class="flex items-start gap-4">

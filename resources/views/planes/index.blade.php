@@ -92,7 +92,7 @@
             </div>
         </div>
 
-        <div class="mx-auto grid max-w-4xl grid-cols-1 gap-6 md:grid-cols-2">
+        <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
             @foreach ($planes as $plan)
                 @php
                     $esActual = $planActual?->is($plan) === true;

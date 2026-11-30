@@ -6,7 +6,6 @@ use App\Mail\Contacto\NuevaSolicitudContacto;
 use App\Models\Plan;
 use App\Models\SolicitudContacto;
 use App\Models\User;
-use App\Services\Demo\CuentaDemo;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
@@ -76,41 +75,14 @@ class ContactoTest extends TestCase
         Mail::assertNothingSent();
     }
 
-    public function test_only_admins_see_the_requests_and_mark_them_as_attended(): void
+    public function test_the_contact_inbox_is_no_longer_in_configuracion(): void
     {
-        $solicitud = SolicitudContacto::create($this->datos());
         $admin = User::factory()->admin()->create();
-
-        foreach ([User::factory()->reclutador()->create(), app(CuentaDemo::class)->usuario()] as $usuario) {
-            $this->actingAs($usuario)->get(route('configuracion.contacto.index'))->assertForbidden();
-            $this->actingAs($usuario)->patch(route('configuracion.contacto.atendido', $solicitud))->assertForbidden();
-        }
+        config(['services.ventas.administradores' => [strtolower($admin->email)]]);
 
         $this->actingAs($admin)->get(route('configuracion.index'))
             ->assertOk()
-            ->assertSee('Solicitudes de contacto');
-
-        $this->actingAs($admin)->get(route('configuracion.contacto.index'))
-            ->assertOk()
-            ->assertSee('Comercial Andina')
-            ->assertSee('ana@andina.pe')
-            ->assertSee('Marcar atendida');
-
-        $this->actingAs($admin)->patch(route('configuracion.contacto.atendido', $solicitud))
-            ->assertSessionHas('success');
-
-        $this->assertTrue($solicitud->fresh()->atendido);
-        $this->assertNotNull($solicitud->fresh()->atendido_at);
-        $this->assertDatabaseHas('auditoria', ['accion' => 'contacto.atendido', 'fk_user' => $admin->id]);
-
-        $this->actingAs($admin)->get(route('configuracion.contacto.index'))
-            ->assertOk()
-            ->assertSee('No hay solicitudes pendientes.');
-
-        $this->actingAs($admin)->get(route('configuracion.contacto.index', ['estado' => 'atendidas']))
-            ->assertOk()
-            ->assertSee('Comercial Andina')
-            ->assertSee('Atendida el');
+            ->assertDontSee('Solicitudes de contacto');
     }
 
     /**

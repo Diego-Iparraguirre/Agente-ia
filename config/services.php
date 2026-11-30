@@ -38,6 +38,11 @@ return [
     // Sales team inbox that receives the landing page contact requests.
     'ventas' => [
         'correo' => env('VENTAS_CORREO'),
+        // Vendor team e-mails allowed to see the contact requests panel (comma separated).
+        'administradores' => array_values(array_filter(array_map(
+            fn (string $correo): string => strtolower(trim($correo)),
+            explode(',', (string) env('VENTAS_ADMINS', '')),
+        ))),
     ],
 
     'n8n' => [

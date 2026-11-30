@@ -42,7 +42,7 @@
     @endphp
 
     <div class="space-y-6">
-        <article class="mx-auto max-w-4xl overflow-hidden rounded-xl border border-stone-200 bg-white text-stone-900 shadow-sm">
+        <article class="overflow-hidden rounded-xl border border-stone-200 bg-white text-stone-900 shadow-sm">
             <div class="border-t-4 border-amber-900 p-8 md:p-12">
                 <!-- Membrete -->
                 <header class="flex flex-col gap-6 border-b-2 border-stone-900 pb-6 sm:flex-row sm:items-start sm:justify-between">

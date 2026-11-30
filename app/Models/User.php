@@ -122,6 +122,26 @@ class User extends Authenticatable
     }
 
     /**
+     * Determine whether this user is a member of the Dinamite Team vendor staff.
+     * Only on the vendor sales site, and only for e-mails listed in
+     * `services.ventas.administradores`; customer admins never qualify.
+     */
+    public function esEquipoDinamite(): bool
+    {
+        return config('app.sitio_venta') === true
+            && $this->puedeAdministrarSistema()
+            && in_array(strtolower((string) $this->email), config('services.ventas.administradores', []), true);
+    }
+
+    /**
+     * Determine whether the user can see the contact requests of the landing page.
+     */
+    public function puedeVerSolicitudesContacto(): bool
+    {
+        return $this->esEquipoDinamite();
+    }
+
+    /**
      * Determine whether the user has the admin role.
      */
     public function esAdmin(): bool

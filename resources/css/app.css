@@ -1,3 +1,42 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+@layer components {
+    /* Formatted (Markdown) replies of the AI agent in the chat. */
+    .chat-markdown > * + * {
+        @apply mt-2;
+    }
+
+    .chat-markdown h4 {
+        @apply font-semibold text-stone-900;
+    }
+
+    .chat-markdown ul {
+        @apply list-disc space-y-1 pl-5;
+    }
+
+    .chat-markdown ol {
+        @apply list-decimal space-y-1 pl-5;
+    }
+
+    .chat-markdown strong {
+        @apply font-semibold;
+    }
+
+    .chat-markdown code {
+        @apply rounded bg-stone-100 px-1 py-0.5 font-mono text-[0.85em];
+    }
+
+    .chat-markdown pre {
+        @apply overflow-x-auto rounded-lg bg-stone-100 p-2.5;
+    }
+
+    .chat-markdown pre code {
+        @apply bg-transparent p-0;
+    }
+
+    .chat-markdown a {
+        @apply text-amber-800 underline hover:text-amber-900;
+    }
+}

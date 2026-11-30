@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Plan;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Plan\ConfirmarPagoRequest;
+use App\Models\Comprobante;
 use App\Models\Empresa;
 use App\Models\Pago;
 use App\Models\Plan;
@@ -106,6 +107,17 @@ class PlanController extends Controller
             ->route('planes.index')
             ->with('success', $mensaje.($venceAt ? ' hasta el '.$venceAt->format('d/m/Y').'.' : '.')
                 .' '.($comprobante->esFactura() ? 'Factura' : 'Boleta').' '.$comprobante->numero().' emitida.');
+    }
+
+    /**
+     * Public verification page of an electronic receipt, looked up by its SHA-256 code.
+     */
+    public function verificarComprobante(string $hash): View
+    {
+        return view('planes.verificar-comprobante', [
+            'comprobante' => Comprobante::query()->where('hash', $hash)->first(),
+            'hashConsultado' => $hash,
+        ]);
     }
 
     /**

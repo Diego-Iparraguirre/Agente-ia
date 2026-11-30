@@ -1,48 +1,34 @@
-<section>
-    <header>
-        <h2 class="text-lg font-medium text-gray-900">
-            {{ __('Update Password') }}
-        </h2>
+@php
+    $inputClass = 'block w-full rounded-lg border-stone-300 bg-white py-2 px-3 text-sm text-stone-900 shadow-sm focus:border-amber-900 focus:ring-amber-900 disabled:bg-stone-50';
+    $labelClass = 'mb-1 block text-xs font-semibold uppercase tracking-wider text-stone-700';
+    $bloqueado = auth()->user()->esDemo();
+    $campos = [
+        ['update_password_current_password', 'current_password', 'Contraseña actual', 'current-password'],
+        ['update_password_password', 'password', 'Nueva contraseña', 'new-password'],
+        ['update_password_password_confirmation', 'password_confirmation', 'Confirmar nueva contraseña', 'new-password'],
+    ];
+@endphp
 
-        <p class="mt-1 text-sm text-gray-600">
-            {{ __('Ensure your account is using a long, random password to stay secure.') }}
-        </p>
-    </header>
+<form method="post" action="{{ route('password.update') }}" class="space-y-5">
+    @csrf
+    @method('put')
 
-    <form method="post" action="{{ route('password.update') }}" class="mt-6 space-y-6">
-        @csrf
-        @method('put')
-
+    @foreach ($campos as [$id, $nombre, $etiqueta, $autocompletar])
         <div>
-            <x-input-label for="update_password_current_password" :value="__('Current Password')" />
-            <x-text-input id="update_password_current_password" name="current_password" type="password" class="mt-1 block w-full" autocomplete="current-password" />
-            <x-input-error :messages="$errors->updatePassword->get('current_password')" class="mt-2" />
+            <label for="{{ $id }}" class="{{ $labelClass }}">{{ $etiqueta }}</label>
+            <input id="{{ $id }}" name="{{ $nombre }}" type="password" autocomplete="{{ $autocompletar }}" @disabled($bloqueado)
+                @class([$inputClass, 'border-red-400' => $errors->updatePassword->has($nombre)])>
+            <x-input-error :messages="$errors->updatePassword->get($nombre)" class="mt-1" />
         </div>
+    @endforeach
 
-        <div>
-            <x-input-label for="update_password_password" :value="__('New Password')" />
-            <x-text-input id="update_password_password" name="password" type="password" class="mt-1 block w-full" autocomplete="new-password" />
-            <x-input-error :messages="$errors->updatePassword->get('password')" class="mt-2" />
-        </div>
-
-        <div>
-            <x-input-label for="update_password_password_confirmation" :value="__('Confirm Password')" />
-            <x-text-input id="update_password_password_confirmation" name="password_confirmation" type="password" class="mt-1 block w-full" autocomplete="new-password" />
-            <x-input-error :messages="$errors->updatePassword->get('password_confirmation')" class="mt-2" />
-        </div>
-
-        <div class="flex items-center gap-4">
-            <x-primary-button>{{ __('Save') }}</x-primary-button>
+    @unless ($bloqueado)
+        <div class="flex items-center gap-3">
+            <x-button type="submit" variant="primary">Actualizar contraseña</x-button>
 
             @if (session('status') === 'password-updated')
-                <p
-                    x-data="{ show: true }"
-                    x-show="show"
-                    x-transition
-                    x-init="setTimeout(() => show = false, 2000)"
-                    class="text-sm text-gray-600"
-                >{{ __('Saved.') }}</p>
+                <p x-data="{ show: true }" x-show="show" x-transition x-init="setTimeout(() => show = false, 2500)" class="text-sm text-emerald-700">Contraseña actualizada.</p>
             @endif
         </div>
-    </form>
-</section>
+    @endunless
+</form>

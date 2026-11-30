@@ -9,6 +9,7 @@ use App\Models\Plan;
 use App\Models\Suscripcion;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
@@ -166,6 +167,38 @@ class ComprobanteTest extends TestCase
     /**
      * @param  array<string, string>  $receptor
      */
+    public function test_receipts_can_be_verified_by_code_and_by_their_pdf_file(): void
+    {
+        $this->pagar($this->mensual, $this->receptorRuc());
+        $comprobante = Comprobante::query()->sole();
+        auth()->logout();
+
+        $this->get(route('inicio.verificar', ['codigo' => $comprobante->hash]))
+            ->assertRedirect(route('planes.verificarComprobante', ['hash' => $comprobante->hash]));
+
+        $this->get(route('planes.verificarComprobante', ['hash' => $comprobante->hash]))
+            ->assertOk()
+            ->assertSee('Comprobante Verificado')
+            ->assertSee('F001-00000001')
+            ->assertSee('Empresa Cliente S.A.C.')
+            ->assertSee('S/ 49.90')
+            ->assertDontSee('Archivo íntegro');
+
+        $this->get(route('planes.verificarComprobante', ['hash' => hash('sha256', 'otro')]))
+            ->assertOk()
+            ->assertSee('Comprobante no auténtico o no registrado');
+
+        $pdf = UploadedFile::fake()->createWithContent('factura.pdf', Storage::disk('local')->get($comprobante->ruta_documento));
+
+        $this->post(route('inicio.verificarArchivo'), ['archivo' => $pdf])
+            ->assertRedirect(route('planes.verificarComprobante', ['hash' => $comprobante->hash]))
+            ->assertSessionHas('archivo_verificado', true);
+
+        $this->followingRedirects()
+            ->post(route('inicio.verificarArchivo'), ['archivo' => UploadedFile::fake()->createWithContent('factura.pdf', Storage::disk('local')->get($comprobante->ruta_documento))])
+            ->assertSee('Archivo íntegro');
+    }
+
     private function pagar(Plan $plan, array $receptor): TestResponse
     {
         return $this->actingAs($this->admin)->post(route('planes.pago.confirmar', $plan), [

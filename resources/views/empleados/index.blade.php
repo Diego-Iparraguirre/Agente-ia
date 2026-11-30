@@ -33,7 +33,7 @@
         ]);
     @endphp
 
-    <div class="-m-8 min-h-[calc(100vh-4rem)] bg-white p-8">
+    <div>
         <div class="space-y-6">
             <header>
                 <p class="text-xs font-semibold uppercase tracking-wider text-amber-900">Administración de personal</p>

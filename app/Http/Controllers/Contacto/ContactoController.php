@@ -7,15 +7,13 @@ use App\Http\Requests\Contacto\SolicitudContactoRequest;
 use App\Mail\Contacto\NuevaSolicitudContacto;
 use App\Models\SolicitudContacto;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
-use Illuminate\View\View;
 use Throwable;
 
 /**
- * "Contáctanos" sales channel: the public form of the landing page and the
- * Configuración › Solicitudes de contacto panel (admin only).
+ * "Contáctanos" sales channel: the public form of the landing page.
+ * The inbox for received requests lives in the Dinamite Team panel (Panel\ContactoController).
  */
 class ContactoController extends Controller
 {
@@ -37,39 +35,6 @@ class ContactoController extends Controller
         return $volver->with('success', self::MENSAJE_ENVIADO);
     }
 
-    public function index(Request $request): View
-    {
-        $this->autorizar($request);
-
-        $filtro = $request->query('estado') === 'atendidas' ? 'atendidas' : 'pendientes';
-
-        return view('configuracion.contacto.index', [
-            'solicitudes' => SolicitudContacto::query()
-                ->with('plan')
-                ->where('atendido', $filtro === 'atendidas')
-                ->latest('id')
-                ->paginate(15)
-                ->withQueryString(),
-            'filtro' => $filtro,
-            'pendientes' => SolicitudContacto::query()->pendientes()->count(),
-        ]);
-    }
-
-    public function marcarAtendido(Request $request, SolicitudContacto $solicitud): RedirectResponse
-    {
-        $this->autorizar($request);
-
-        if ($solicitud->atendido) {
-            return back()->with('warning', 'La solicitud ya estaba marcada como atendida.');
-        }
-
-        $solicitud->marcarAtendido();
-
-        auditar('contacto.atendido', 'Marcó como atendida la solicitud de contacto de '.$solicitud->empresa, $solicitud);
-
-        return back()->with('success', 'Solicitud de '.$solicitud->empresa.' marcada como atendida.');
-    }
-
     /**
      * E-mail the sales team. A mail failure never loses the request: it stays in the panel.
      */
@@ -86,10 +51,5 @@ class ContactoController extends Controller
         } catch (Throwable $e) {
             Log::warning('No se pudo enviar el correo de la solicitud de contacto.', ['id' => $solicitud->getKey(), 'error' => $e->getMessage()]);
         }
-    }
-
-    private function autorizar(Request $request): void
-    {
-        abort_unless($request->user()->puedeAdministrarSistema(), 403, 'Solo un administrador puede ver las solicitudes de contacto.');
     }
 }

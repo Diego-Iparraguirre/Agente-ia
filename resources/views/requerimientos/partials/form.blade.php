@@ -307,7 +307,12 @@
                                             ? 'rounded-br-sm bg-amber-900 text-white'
                                             : 'rounded-bl-sm border border-stone-200 bg-white text-stone-900'"
                                     >
-                                        <p class="whitespace-pre-line" x-text="mensaje.texto"></p>
+                                        <template x-if="mensaje.rol === 'usuario'">
+                                            <p class="whitespace-pre-line" x-text="mensaje.texto"></p>
+                                        </template>
+                                        <template x-if="mensaje.rol !== 'usuario'">
+                                            <div class="chat-markdown break-words" x-html="window.renderizarMarkdown(mensaje.texto)"></div>
+                                        </template>
                                     </div>
                                 </div>
                             </template>
@@ -345,15 +350,16 @@
                                 Perfil completado. Las habilidades y, cuando correspondía, el título se cargaron en el formulario; puedes ajustarlos antes de guardar.
                             </div>
 
-                            <div class="flex items-center gap-2">
-                                <input
-                                    type="text"
+                            <div class="flex items-end gap-2">
+                                <textarea
+                                    rows="1"
                                     x-model="borrador"
-                                    @keydown.enter.prevent="enviarMensaje"
+                                    x-effect="borrador; $nextTick(() => { $el.style.height = 'auto'; $el.style.height = Math.min($el.scrollHeight, 128) + 'px'; })"
+                                    @keydown.enter="if (!$event.shiftKey && !$event.isComposing) { $event.preventDefault(); enviarMensaje(); }"
                                     :disabled="cargando || sinWebhook"
-                                    placeholder="Escribe tu respuesta…"
-                                    class="block w-full rounded-lg border-stone-300 bg-white py-2 px-3 text-sm text-stone-900 placeholder:text-stone-400 shadow-sm focus:border-amber-900 focus:ring-amber-900 disabled:bg-stone-100 disabled:text-stone-400"
-                                >
+                                    placeholder="Escribe tu respuesta… (Shift+Enter para salto de línea)"
+                                    class="block max-h-32 min-h-10 w-full resize-none overflow-y-auto rounded-lg border-stone-300 bg-white py-2 px-3 text-sm leading-6 text-stone-900 placeholder:text-stone-400 shadow-sm focus:border-amber-900 focus:ring-amber-900 disabled:bg-stone-100 disabled:text-stone-400"
+                                ></textarea>
 
                                 <button
                                     type="button"

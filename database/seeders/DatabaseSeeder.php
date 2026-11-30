@@ -23,6 +23,16 @@ class DatabaseSeeder extends Seeder
             'email' => 'admin@example.com',
         ]);
 
+        // Vendor team account (sales site only): the only one that sees
+        // Configuración › Solicitudes de contacto, through VENTAS_ADMINS in .env.
+        if (config('app.sitio_venta') === true) {
+            User::factory()->admin()->create([
+                'name' => 'Equipo Dinamite',
+                'email' => 'dinamite@example.com',
+                'password' => '1234',
+            ]);
+        }
+
         $this->call(DatosBaseSeeder::class);
         $this->call(OrigenCandidatoSeeder::class);
         $this->call(PlanSeeder::class);

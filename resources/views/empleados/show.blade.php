@@ -40,13 +40,13 @@
         @endif
     </x-slot>
 
-    <div class="-m-8 min-h-[calc(100vh-4rem)] bg-white p-8">
+    <div>
         @php
             $faltantesEmpleado = $empleado && $persona instanceof \App\Models\Persona ? $persona->camposFaltantes() : [];
         @endphp
 
         @if ($faltantesEmpleado !== [])
-            <div class="mx-auto mb-6 flex max-w-4xl flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 sm:flex-row sm:items-center sm:justify-between" role="status" data-aviso-incompleto>
+            <div class="mb-6 flex flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 sm:flex-row sm:items-center sm:justify-between" role="status" data-aviso-incompleto>
                 <p>
                     <span class="font-semibold">Registro incompleto.</span>
                     Faltan: {{ implode(', ', $faltantesEmpleado) }}.
@@ -55,7 +55,7 @@
             </div>
         @endif
 
-        <article class="mx-auto max-w-4xl overflow-hidden rounded-xl border border-stone-200 bg-white text-stone-900 shadow-sm">
+        <article class="overflow-hidden rounded-xl border border-stone-200 bg-white text-stone-900 shadow-sm">
             <div class="border-t-4 border-amber-900 p-8 md:p-10">
                 <header class="flex flex-col gap-5 border-b border-stone-200 pb-6 sm:flex-row sm:items-start sm:justify-between">
                     <div class="flex items-start gap-4">

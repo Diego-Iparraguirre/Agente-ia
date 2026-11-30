@@ -3,9 +3,12 @@
 namespace App\Http\Controllers\Inicio;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Inicio\VerificarArchivoRequest;
 use App\Models\ActaContratacion;
+use App\Models\Comprobante;
 use App\Models\FirmaRequerimiento;
 use App\Models\Plan;
+use App\Models\VisitaPagina;
 use App\Services\Demo\CuentaDemo;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -27,6 +30,10 @@ class InicioController extends Controller
             return redirect()->route(auth()->check() ? 'dashboard' : 'login');
         }
 
+        if (! auth()->check()) {
+            VisitaPagina::create(['ip' => request()->ip()]);
+        }
+
         $planes = Plan::query()->orderBy('precio')->get();
 
         $niveles = collect(Plan::niveles())
@@ -45,7 +52,7 @@ class InicioController extends Controller
     }
 
     /**
-     * Find a signed requirement or a closing act by its SHA-256 code and open its public verification page.
+     * Find a signed requirement, a closing act or a receipt by its SHA-256 code and open its public verification page.
      */
     public function verificarDocumento(Request $request): RedirectResponse
     {
@@ -64,6 +71,34 @@ class InicioController extends Controller
             return redirect()->route('postulaciones.verificarActa', ['hash' => $codigo]);
         }
 
+        if (Comprobante::query()->where('hash', $codigo)->exists()) {
+            return redirect()->route('planes.verificarComprobante', ['hash' => $codigo]);
+        }
+
         return $volver->withErrors(['codigo' => 'No encontramos ningún documento firmado con ese código.'], 'verificacion');
+    }
+
+    /**
+     * Compare the SHA-256 of an uploaded PDF with the file hash stored for every issued
+     * document. A match opens that document's verification page; the upload is never stored.
+     */
+    public function verificarArchivo(VerificarArchivoRequest $request): RedirectResponse
+    {
+        $hashArchivo = hash_file('sha256', $request->file('archivo')->getRealPath());
+
+        $destino = match (true) {
+            ($firma = FirmaRequerimiento::query()->where('hash_archivo', $hashArchivo)->first()) !== null => route('requerimientos.verificar', ['hash' => $firma->hash]),
+            ($acta = ActaContratacion::query()->where('hash_archivo', $hashArchivo)->first()) !== null => route('postulaciones.verificarActa', ['hash' => $acta->hash]),
+            ($comprobante = Comprobante::query()->where('hash_archivo', $hashArchivo)->first()) !== null => route('planes.verificarComprobante', ['hash' => $comprobante->hash]),
+            default => null,
+        };
+
+        if ($destino === null) {
+            return redirect()->to(url('/').'#verificar')->withErrors([
+                'archivo' => 'El archivo no coincide con ningún documento emitido por el sistema. Puede haber sido modificado o no ser un documento original.',
+            ], 'verificacionArchivo');
+        }
+
+        return redirect()->to($destino)->with('archivo_verificado', true);
     }
 }

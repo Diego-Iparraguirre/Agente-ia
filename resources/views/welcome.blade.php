@@ -33,6 +33,7 @@
     ];
     $check = 'M4.5 12.75l6 6 9-13.5';
     $errorVerificacion = $errors->verificacion->first('codigo');
+    $errorArchivo = $errors->verificacionArchivo->first('archivo');
     $erroresContacto = $errors->contacto;
     $inputClass = 'block w-full rounded-lg border-stone-300 bg-white py-2.5 px-3 text-sm text-stone-900 placeholder:text-stone-400 shadow-sm focus:border-amber-900 focus:ring-amber-900';
     $inputError = 'border-red-400 focus:border-red-500 focus:ring-red-200';
@@ -186,35 +187,64 @@
                 <div class="mx-auto grid max-w-6xl grid-cols-1 items-center gap-10 px-4 py-16 sm:px-6 lg:grid-cols-2 lg:py-20">
                     <div>
                         <p class="text-xs font-semibold uppercase tracking-wider text-amber-900">Verificar un documento</p>
-                        <h2 class="mt-2 text-3xl font-semibold tracking-tight text-stone-900">¿Recibiste un requerimiento o un acta?</h2>
+                        <h2 class="mt-2 text-3xl font-semibold tracking-tight text-stone-900">¿Recibiste un requerimiento, un acta o un comprobante?</h2>
                         <p class="mt-3 text-stone-600">
-                            Cada documento firmado tiene un código único de 64 caracteres impreso junto a su QR. Pégalo aquí para comprobar que es auténtico y que no fue modificado. No necesitas una cuenta.
+                            Cada documento emitido tiene un código único de 64 caracteres impreso junto a su QR. Pégalo aquí para comprobar que es auténtico, o sube el PDF para confirmar que el archivo no fue modificado. No necesitas una cuenta.
                         </p>
                     </div>
 
-                    <form method="GET" action="{{ route('inicio.verificar') }}" class="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm" data-verificar-documento>
-                        <label for="codigo" class="mb-1 block text-xs font-semibold uppercase tracking-wider text-stone-700">Código del documento</label>
-                        <input
-                            id="codigo"
-                            name="codigo"
-                            type="text"
-                            required
-                            maxlength="64"
-                            autocomplete="off"
-                            spellcheck="false"
-                            value="{{ old('codigo') }}"
-                            placeholder="Ej. 3f9a…c21b"
-                            @class([
-                                'block w-full rounded-lg border-stone-300 bg-white py-2.5 px-3 font-mono text-sm text-stone-900 placeholder:text-stone-400 shadow-sm focus:border-amber-900 focus:ring-amber-900',
-                                'border-red-400 focus:border-red-500 focus:ring-red-200' => $errorVerificacion,
-                            ])
-                        >
-                        @if ($errorVerificacion)
-                            <p class="mt-2 text-xs text-red-600" role="alert">{{ $errorVerificacion }}</p>
-                        @endif
-                        <x-button type="submit" variant="primary" class="mt-4 w-full justify-center">Verificar documento</x-button>
-                        <p class="mt-3 text-center text-xs text-stone-500">También puedes escanear el código QR del documento con tu celular.</p>
-                    </form>
+                    <div class="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
+                        <form method="GET" action="{{ route('inicio.verificar') }}" data-verificar-documento>
+                            <label for="codigo" class="mb-1 block text-xs font-semibold uppercase tracking-wider text-stone-700">Código del documento</label>
+                            <input
+                                id="codigo"
+                                name="codigo"
+                                type="text"
+                                required
+                                maxlength="64"
+                                autocomplete="off"
+                                spellcheck="false"
+                                value="{{ old('codigo') }}"
+                                placeholder="Ej. 3f9a…c21b"
+                                @class([
+                                    'block w-full rounded-lg border-stone-300 bg-white py-2.5 px-3 font-mono text-sm text-stone-900 placeholder:text-stone-400 shadow-sm focus:border-amber-900 focus:ring-amber-900',
+                                    'border-red-400 focus:border-red-500 focus:ring-red-200' => $errorVerificacion,
+                                ])
+                            >
+                            @if ($errorVerificacion)
+                                <p class="mt-2 text-xs text-red-600" role="alert">{{ $errorVerificacion }}</p>
+                            @endif
+                            <x-button type="submit" variant="primary" class="mt-4 w-full justify-center">Verificar documento</x-button>
+                            <p class="mt-3 text-center text-xs text-stone-500">También puedes escanear el código QR del documento con tu celular.</p>
+                        </form>
+
+                        <div class="my-5 flex items-center gap-3 text-xs font-medium uppercase tracking-wider text-stone-400" aria-hidden="true">
+                            <span class="h-px flex-1 bg-stone-200"></span>
+                            o sube el PDF
+                            <span class="h-px flex-1 bg-stone-200"></span>
+                        </div>
+
+                        <form method="POST" action="{{ route('inicio.verificarArchivo') }}" enctype="multipart/form-data" data-verificar-archivo>
+                            @csrf
+                            <label for="archivo" class="mb-1 block text-xs font-semibold uppercase tracking-wider text-stone-700">Archivo PDF</label>
+                            <input
+                                id="archivo"
+                                name="archivo"
+                                type="file"
+                                required
+                                accept="application/pdf,.pdf"
+                                @class([
+                                    'block w-full rounded-lg border border-stone-300 bg-white text-sm text-stone-700 shadow-sm file:mr-3 file:border-0 file:bg-stone-100 file:px-3 file:py-2.5 file:text-sm file:font-medium file:text-stone-800 hover:file:bg-stone-200',
+                                    'border-red-400' => $errorArchivo,
+                                ])
+                            >
+                            @if ($errorArchivo)
+                                <p class="mt-2 text-xs text-red-600" role="alert">{{ $errorArchivo }}</p>
+                            @endif
+                            <x-button type="submit" variant="secondary" class="mt-4 w-full justify-center">Verificar archivo</x-button>
+                            <p class="mt-3 text-center text-xs text-stone-500">Se compara su huella SHA-256 con la del original. El archivo no se guarda.</p>
+                        </form>
+                    </div>
                 </div>
             </section>
 

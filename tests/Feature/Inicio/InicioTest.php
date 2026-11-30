@@ -12,6 +12,7 @@ use App\Models\Requerimiento;
 use App\Models\Rol;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Tests\TestCase;
 
 class InicioTest extends TestCase
@@ -109,6 +110,44 @@ class InicioTest extends TestCase
 
         $this->get(route('inicio.verificar', ['codigo' => 'abc']))
             ->assertSessionHasErrorsIn('verificacion', ['codigo']);
+    }
+
+    public function test_an_uploaded_pdf_is_matched_against_the_stored_file_hashes(): void
+    {
+        $user = User::factory()->admin()->create();
+        $rol = Rol::forceCreate(['id' => Rol::RECLUTADOR, 'nombre_rol' => 'Reclutador']);
+        $persona = Persona::create(['nombres' => 'Ana', 'apellidos' => 'Pérez', 'celular' => '987654321']);
+        $empleado = Empleado::create(['fk_persona' => $persona->id, 'fk_rol' => $rol->id]);
+        $requerimiento = Requerimiento::create([
+            'titulo' => 'Backend', 'fk_empleado' => $empleado->id, 'estado' => 'firmado', 'cantidad_vacantes' => 1,
+            'fk_departamento' => Departamento::create(['nombre_departamento' => 'TI'])->id,
+            'fk_modalidad' => Modalidad::create(['nombre_modalidad' => 'Remoto'])->id,
+        ]);
+
+        $hashFirma = hash('sha256', 'firma');
+        $hashActa = hash('sha256', 'acta');
+        FirmaRequerimiento::create(['fk_requerimiento' => $requerimiento->id, 'fk_user' => $user->id, 'hash' => $hashFirma, 'hash_archivo' => hash('sha256', '%PDF requerimiento')]);
+        ActaContratacion::create(['fk_requerimiento' => $requerimiento->id, 'fk_user' => $user->id, 'hash' => $hashActa, 'hash_archivo' => hash('sha256', '%PDF acta')]);
+
+        $this->post(route('inicio.verificarArchivo'), ['archivo' => UploadedFile::fake()->createWithContent('req.pdf', '%PDF requerimiento')])
+            ->assertRedirect(route('requerimientos.verificar', ['hash' => $hashFirma]))
+            ->assertSessionHas('archivo_verificado', true);
+
+        $this->post(route('inicio.verificarArchivo'), ['archivo' => UploadedFile::fake()->createWithContent('acta.pdf', '%PDF acta')])
+            ->assertRedirect(route('postulaciones.verificarActa', ['hash' => $hashActa]))
+            ->assertSessionHas('archivo_verificado', true);
+
+        // A single changed byte no longer matches any document.
+        $this->post(route('inicio.verificarArchivo'), ['archivo' => UploadedFile::fake()->createWithContent('req.pdf', '%PDF requerimientO')])
+            ->assertRedirect(url('/').'#verificar')
+            ->assertSessionHasErrorsIn('verificacionArchivo', ['archivo'])
+            ->assertSessionMissing('archivo_verificado');
+
+        $this->post(route('inicio.verificarArchivo'), ['archivo' => UploadedFile::fake()->create('foto.png', 10, 'image/png')])
+            ->assertSessionHasErrorsIn('verificacionArchivo', ['archivo' => 'El archivo debe ser un PDF.']);
+
+        $this->post(route('inicio.verificarArchivo'))
+            ->assertSessionHasErrorsIn('verificacionArchivo', ['archivo']);
     }
 
     public function test_login_uses_the_split_layout_without_the_logo_image(): void

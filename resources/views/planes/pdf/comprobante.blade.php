@@ -176,6 +176,9 @@
                 <div class="small muted" style="margin-top: 6px;">
                     El código QR contiene: RUC del emisor, tipo, serie, número, IGV, total, fecha, documento del receptor y hash.
                 </div>
+                <div class="small muted" style="margin-top: 4px;">
+                    Verifica este comprobante en: {{ route('planes.verificarComprobante', ['hash' => $comprobante->hash]) }}
+                </div>
             </td>
         </tr>
     </table>

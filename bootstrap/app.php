@@ -3,6 +3,7 @@
 use App\Http\Middleware\AsegurarAgentesDisponibles;
 use App\Http\Middleware\BloquearAccionesDemo;
 use App\Http\Middleware\CerrarSesionDeshabilitada;
+use App\Http\Middleware\EsEquipoDinamite;
 use App\Http\Middleware\ExpirarSesionDemo;
 use App\Http\Middleware\SoloSitioVenta;
 use Illuminate\Foundation\Application;
@@ -26,6 +27,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'agentes' => AsegurarAgentesDisponibles::class,
             'sin-demo' => BloquearAccionesDemo::class,
             'sitio-venta' => SoloSitioVenta::class,
+            'es-equipo-dinamite' => EsEquipoDinamite::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
