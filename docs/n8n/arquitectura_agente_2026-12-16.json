@@ -1,0 +1,2432 @@
+[
+  {
+    "updatedAt": "2026-12-16T19:40:00.687Z",
+    "createdAt": "2026-12-08T22:21:14.115Z",
+    "id": "YOZ1PbmWvZWOeCX1",
+    "name": "Arquitectura Agente Dinamite Team (orquestador multi-agente)",
+    "description": null,
+    "active": true,
+    "isArchived": false,
+    "nodes": [
+      {
+        "id": "t1",
+        "name": "Recibir evento de la aplicación",
+        "webhookId": "5f3c2a10-7b4e-4c1d-9a8e-2d6f1b0c4e71",
+        "type": "n8n-nodes-base.webhook",
+        "typeVersion": 2.1,
+        "position": [
+          -640,
+          128
+        ],
+        "parameters": {
+          "httpMethod": "POST",
+          "path": "dinamite-orquestador",
+          "responseMode": "responseNode",
+          "options": {}
+        }
+      },
+      {
+        "id": "t2",
+        "name": "Chat del Reclutador",
+        "webhookId": "8a1d4e22-3c5b-4f60-b7a9-6e2c0d9f1a34",
+        "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+        "typeVersion": 1.4,
+        "position": [
+          -640,
+          1264
+        ],
+        "parameters": {
+          "options": {}
+        }
+      },
+      {
+        "id": "t3",
+        "name": "Revisar alertas diarias (08:00)",
+        "type": "n8n-nodes-base.scheduleTrigger",
+        "typeVersion": 1.2,
+        "position": [
+          -640,
+          704
+        ],
+        "parameters": {
+          "rule": {
+            "interval": [
+              {
+                "field": "cronExpression",
+                "expression": "0 8 * * *"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "t4",
+        "name": "Prueba manual",
+        "type": "n8n-nodes-base.manualTrigger",
+        "typeVersion": 1,
+        "position": [
+          -640,
+          336
+        ],
+        "parameters": {}
+      },
+      {
+        "id": "c1",
+        "name": "Normalizar mensaje del chat",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          -416,
+          1264
+        ],
+        "parameters": {
+          "jsCode": "const mensaje = $input.first().json;\n\nreturn [{\n  json: {\n    origen: 'chat',\n    tipo: 'chat_requerimiento',\n    sessionId: mensaje.sessionId,\n    empresa_id: 3,\n    usuario_id: 7,\n    payload: { mensaje: mensaje.chatInput }\n  }\n}];"
+        }
+      },
+      {
+        "id": "c2",
+        "name": "Construir evento diario",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          -416,
+          704
+        ],
+        "parameters": {
+          "jsCode": "const hoy = $now.toISODate();\n\nreturn [{\n  json: {\n    origen: 'cron',\n    tipo: 'alertas_diarias',\n    sessionId: `cron-${hoy}`,\n    empresa_id: 3,\n    usuario_id: null,\n    payload: {\n      fecha: hoy,\n      revisar: ['vacantes_sin_candidatos', 'planes_por_vencer', 'requerimientos_sin_firma']\n    }\n  }\n}];"
+        }
+      },
+      {
+        "id": "c3",
+        "name": "Datos de prueba",
+        "notes": "Escenarios de prueba para la demostración: lectura de CV, escaneo de LinkedIn y generación de acta.",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          -416,
+          336
+        ],
+        "parameters": {
+          "jsCode": "// Escenarios ficticios de prueba (empresa demo #3)\nreturn [\n  {\n    json: {\n      body: {\n        origen: 'prueba',\n        tipo: 'leer_cv',\n        empresa_id: 3,\n        usuario_id: 7,\n        sessionId: 'req-14-cv-20261208',\n        payload: {\n          requerimiento_id: 14,\n          titulo: 'Desarrollador Backend Laravel',\n          habilidades_tecnicas: ['PHP', 'Laravel', 'MySQL', 'Docker', 'Git'],\n          cv_ids: [221, 222, 223]\n        }\n      }\n    }\n  },\n  {\n    json: {\n      body: {\n        origen: 'prueba',\n        tipo: 'escanear_linkedin',\n        empresa_id: 3,\n        usuario_id: 7,\n        sessionId: 'req-15-linkedin-20261208',\n        payload: {\n          requerimiento_id: 15,\n          titulo: 'Administrador de Servidores Linux',\n          habilidades_tecnicas: ['Linux', 'Nginx', 'Bash', 'Docker'],\n          limite: 5\n        }\n      }\n    }\n  },\n  {\n    json: {\n      body: {\n        origen: 'prueba',\n        tipo: 'generar_acta',\n        empresa_id: 3,\n        usuario_id: 1,\n        sessionId: 'req-12-acta-20261208',\n        payload: {\n          requerimiento_id: 12,\n          postulacion_id: 298,\n          candidato: 'Lucía Fernanda Quispe Rojas',\n          puesto: 'Analista de Base de Datos',\n          fecha_inicio: '2027-01-04'\n        }\n      }\n    }\n  }\n];"
+        }
+      },
+      {
+        "id": "c4",
+        "name": "Unificar evento",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          -240,
+          224
+        ],
+        "parameters": {
+          "jsCode": "// Todas las entradas terminan con el mismo formato de evento\nreturn $input.all().map(({ json }) => {\n  const evento = json.body ?? json;\n\n  return {\n    json: {\n      origen: evento.origen ?? 'laravel',\n      tipo: evento.tipo,\n      sessionId: evento.sessionId ?? `${evento.tipo}-${evento.empresa_id}-${Date.now()}`,\n      empresa_id: evento.empresa_id,\n      usuario_id: evento.usuario_id ?? null,\n      payload: evento.payload ?? {},\n      recibido_en: new Date().toISOString()\n    }\n  };\n});"
+        }
+      },
+      {
+        "id": "d1",
+        "name": "Consultar plan y usos de IA",
+        "type": "n8n-nodes-base.mySql",
+        "typeVersion": 2.4,
+        "alwaysOutputData": true,
+        "onError": "continueRegularOutput",
+        "position": [
+          0,
+          192
+        ],
+        "parameters": {
+          "operation": "executeQuery",
+          "query": "SELECT e.id AS empresa_id,\n       e.razon_social,\n       p.nombre AS plan,\n       s.estado,\n       s.fecha_fin,\n       e.es_demo,\n       (SELECT COUNT(*) FROM auditoria a\n         WHERE a.empresa_id = e.id\n           AND a.accion LIKE 'ia.%'\n           AND DATE(a.created_at) = CURDATE()) AS usos_ia_hoy\nFROM empresa e\nJOIN suscripcion s ON s.empresa_id = e.id AND s.estado = 'activa'\nJOIN plan p ON p.id = s.plan_id\nWHERE e.id = $1\nLIMIT 1;",
+          "options": {
+            "queryReplacement": "={{ $json.empresa_id }}"
+          }
+        },
+        "credentials": {
+          "mySql": {
+            "id": "hv2WMAsfWMlNH5BB",
+            "name": "MySQL account"
+          }
+        }
+      },
+      {
+        "id": "c5",
+        "name": "Verificar plan y usos de IA",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          224,
+          144
+        ],
+        "parameters": {
+          "mode": "runOnceForEachItem",
+          "jsCode": "const evento = $('Unificar evento').item.json;\nconst empresa = $json.plan ? $json : {\n  razon_social: 'Empresa demo (datos de prueba)',\n  plan: 'Superior',\n  es_demo: 0,\n  usos_ia_hoy: 0\n};\n\nconst LIMITE_DEMO = 10;\nconst esDemo = Number(empresa.es_demo) === 1;\nconst puedeUsarIA = evento.origen === 'cron'\n  || empresa.plan === 'Superior'\n  || (esDemo && empresa.usos_ia_hoy < LIMITE_DEMO);\n\nreturn {\n  json: {\n    ...evento,\n    razon_social: empresa.razon_social,\n    plan: empresa.plan,\n    es_demo: esDemo,\n    usos_ia_hoy: empresa.usos_ia_hoy,\n    puede_usar_ia: puedeUsarIA\n  }\n};"
+        }
+      },
+      {
+        "id": "i1",
+        "name": "¿Puede usar IA?",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.2,
+        "position": [
+          448,
+          144
+        ],
+        "parameters": {
+          "conditions": {
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict",
+              "version": 2
+            },
+            "conditions": [
+              {
+                "id": "b7e1c2d3-0001-4a5b-9c6d-7e8f90a1b2c3",
+                "leftValue": "={{ $json.puede_usar_ia }}",
+                "rightValue": "",
+                "operator": {
+                  "type": "boolean",
+                  "operation": "true",
+                  "singleValue": true
+                }
+              }
+            ],
+            "combinator": "and"
+          },
+          "options": {}
+        }
+      },
+      {
+        "id": "f1",
+        "name": "Bloquear IA (plan Básico o límite demo)",
+        "type": "n8n-nodes-base.set",
+        "typeVersion": 3.4,
+        "position": [
+          448,
+          304
+        ],
+        "parameters": {
+          "assignments": {
+            "assignments": [
+              {
+                "id": "a1b2c3d4-0002-4e5f-8a9b-0c1d2e3f4a5b",
+                "name": "ok",
+                "value": false,
+                "type": "boolean"
+              },
+              {
+                "id": "a1b2c3d4-0003-4e5f-8a9b-0c1d2e3f4a5b",
+                "name": "mensaje",
+                "value": "={{ $json.es_demo ? 'Alcanzaste el límite diario de usos de IA de la demo.' : 'Tu plan ' + $json.plan + ' no incluye funciones de IA. Mejora al plan Superior.' }}",
+                "type": "string"
+              }
+            ]
+          },
+          "options": {}
+        }
+      },
+      {
+        "id": "r1",
+        "name": "Responder: IA no disponible",
+        "type": "n8n-nodes-base.respondToWebhook",
+        "typeVersion": 1.5,
+        "position": [
+          656,
+          304
+        ],
+        "parameters": {
+          "respondWith": "json",
+          "responseBody": "={{ $json }}",
+          "options": {
+            "responseCode": 402
+          }
+        }
+      },
+      {
+        "id": "a0",
+        "name": "Agente Orquestador Dinamite",
+        "type": "@n8n/n8n-nodes-langchain.agent",
+        "typeVersion": 3.1,
+        "onError": "continueErrorOutput",
+        "position": [
+          1104,
+          224
+        ],
+        "parameters": {
+          "promptType": "define",
+          "text": "=Evento: {{ $json.tipo }}\nOrigen: {{ $json.origen }}\nEmpresa: {{ $json.razon_social }} (plan {{ $json.plan }})\nUsuario: {{ $json.usuario_id }}\nDatos del evento:\n{{ JSON.stringify($json.payload, null, 2) }}",
+          "hasOutputParser": true,
+          "options": {
+            "systemMessage": "=Fecha actual: {{ $now.format('yyyy-MM-dd') }}.\n\nEres el Agente Orquestador de Dinamite Team, una plataforma de reclutamiento TI para empresas peruanas. No resuelves las tareas tú mismo: analizas el evento, planificas los pasos con la herramienta de razonamiento y delegas en el sub-agente adecuado.\n\nSub-agentes disponibles:\n- Agente de Requerimientos: conversa con el reclutador y propone título, habilidades técnicas y blandas del puesto.\n- Agente Lector de CV: lee CV en PDF, extrae los datos del candidato y detecta duplicados.\n- Agente LinkedIn: busca perfiles públicos de LinkedIn y resume hasta 5 candidatos.\n- Agente Evaluador: compara habilidades del candidato con las del requerimiento y calcula el % de coincidencia.\n- Agente de Documentos: genera el acta de contratación en PDF y la firma con SHA-256.\n\nReglas:\n1. Usa SIEMPRE la herramienta 'Laravel: registrar auditoría' al terminar, indicando la acción y el sub-agente usado.\n2. Si llegan candidatos (CV o LinkedIn) evalúalos con el Agente Evaluador antes de responder.\n3. Nunca inventes datos personales: si falta un dato, usa null.\n4. En el evento 'alertas_diarias' usa las herramientas 'Detectar vacantes sin candidatos', 'Detectar planes por vencer' y 'Detectar requerimientos sin firma' y resume lo encontrado.\n6. Antes de delegar, usa 'Planificar y delegar tarea' para saber qué sub-agente atiende el evento.\n5. Responde únicamente con el JSON del formato estructurado.\n\nValores permitidos de 'accion': requerimiento_propuesto, candidatos_cv, candidatos_linkedin, evaluacion_candidatos, acta_generada, alertas, conversacion.",
+            "maxIterations": 12,
+            "returnIntermediateSteps": true
+          }
+        }
+      },
+      {
+        "id": "m0",
+        "name": "Modelo · Orquestador",
+        "type": "@n8n/n8n-nodes-langchain.lmChatCohere",
+        "typeVersion": 1,
+        "position": [
+          928,
+          480
+        ],
+        "parameters": {
+          "options": {}
+        },
+        "credentials": {
+          "cohereApi": {
+            "id": "s57DRGf8sTC38S3K",
+            "name": "Cohere account"
+          }
+        }
+      },
+      {
+        "id": "mem",
+        "name": "Usar memoria de sesión",
+        "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+        "typeVersion": 1.3,
+        "position": [
+          1056,
+          480
+        ],
+        "parameters": {
+          "sessionIdType": "customKey",
+          "sessionKey": "={{ $json.sessionId }}",
+          "contextWindowLength": 12
+        }
+      },
+      {
+        "id": "th",
+        "name": "Planificar pasos",
+        "type": "@n8n/n8n-nodes-langchain.toolThink",
+        "typeVersion": 1,
+        "position": [
+          1200,
+          480
+        ],
+        "parameters": {
+          "description": "Úsala antes de delegar para planificar qué sub-agentes llamar y en qué orden."
+        }
+      },
+      {
+        "id": "au",
+        "name": "Laravel: registrar auditoría",
+        "type": "n8n-nodes-base.httpRequestTool",
+        "typeVersion": 4.5,
+        "position": [
+          2864,
+          464
+        ],
+        "parameters": {
+          "toolDescription": "Registra en la auditoría de Laravel la acción realizada por el agente (accion, sub-agente usado y resumen).",
+          "method": "POST",
+          "url": "http://host.docker.internal:8000/api/n8n/auditoria",
+          "sendHeaders": true,
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "X-Dinamite-Origen",
+                "value": "n8n-orquestador"
+              }
+            ]
+          },
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ empresa_id: $('Verificar plan y usos de IA').item.json.empresa_id, accion: 'ia.' + $fromAI('accion', 'Acción realizada, por ejemplo candidatos_cv', 'string'), detalle: $fromAI('detalle', 'Resumen breve de lo realizado y sub-agentes usados', 'string') }) }}",
+          "options": {}
+        }
+      },
+      {
+        "id": "op",
+        "name": "Formato de respuesta",
+        "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+        "typeVersion": 1.3,
+        "position": [
+          1344,
+          480
+        ],
+        "parameters": {
+          "jsonSchemaExample": "{\n  \"accion\": \"candidatos_cv\",\n  \"mensaje\": \"Se analizaron 3 CV; 2 candidatos válidos.\",\n  \"datos\": {\n    \"requerimiento_id\": 14,\n    \"candidatos\": [\n      { \"nombres\": \"Lucía\", \"apellidos\": \"Quispe Rojas\", \"coincidencia\": 80 }\n    ]\n  }\n}"
+        }
+      },
+      {
+        "id": "g1",
+        "name": "Agente de Requerimientos",
+        "type": "@n8n/n8n-nodes-langchain.agentTool",
+        "typeVersion": 3,
+        "position": [
+          -144,
+          1296
+        ],
+        "parameters": {
+          "toolDescription": "Define el perfil de un puesto: propone título (máx. 60 caracteres), habilidades técnicas concretas y 3 a 5 habilidades blandas. Úsalo en eventos chat_requerimiento.",
+          "text": "={{ $fromAI('instruccion', 'Mensaje del reclutador y contexto del puesto', 'string') }}",
+          "options": {
+            "systemMessage": "Eres un arquitecto de infraestructura y evaluador técnico experto en contratación TI. Identifica el tipo de rol (infraestructura, desarrollo o datos), haz 1 o 2 preguntas guiadas con 2 opciones cuando falte información y, al cerrar, devuelve JSON con completado, titulo, mensaje, habilidades_tecnicas y habilidades_blandas. Prohibido usar términos genéricos como 'Programación' o 'Redes'.",
+            "maxIterations": 5
+          }
+        }
+      },
+      {
+        "id": "m1",
+        "name": "Modelo · Requerimientos",
+        "type": "@n8n/n8n-nodes-langchain.lmChatCohere",
+        "typeVersion": 1,
+        "position": [
+          -304,
+          1568
+        ],
+        "parameters": {
+          "options": {}
+        },
+        "credentials": {
+          "cohereApi": {
+            "id": "s57DRGf8sTC38S3K",
+            "name": "Cohere account"
+          }
+        }
+      },
+      {
+        "id": "g1a",
+        "name": "Consultar catálogo de habilidades TI",
+        "type": "@n8n/n8n-nodes-langchain.toolCode",
+        "typeVersion": 1.3,
+        "position": [
+          -144,
+          1568
+        ],
+        "parameters": {
+          "description": "Devuelve tecnologías concretas sugeridas para un tipo de rol (infraestructura, desarrollo o datos).",
+          "jsCode": "const catalogo = {\n  infraestructura: ['Linux', 'Windows Server', 'Docker', 'Proxmox', 'Nginx', 'Bash', 'Ansible', 'Zabbix'],\n  desarrollo: ['PHP', 'Laravel', 'JavaScript', 'Vue', 'React', 'MySQL', 'Git', 'Docker'],\n  datos: ['MySQL', 'PostgreSQL', 'SQL Server', 'Power BI', 'Python', 'Airflow']\n};\n\nconst tipo = String(query).toLowerCase();\nconst clave = Object.keys(catalogo).find((k) => tipo.includes(k)) ?? 'desarrollo';\n\nreturn JSON.stringify({ tipo: clave, sugeridas: catalogo[clave] });"
+        }
+      },
+      {
+        "id": "g1b",
+        "name": "Buscar requerimientos similares",
+        "type": "n8n-nodes-base.mySqlTool",
+        "typeVersion": 2.5,
+        "position": [
+          16,
+          1568
+        ],
+        "parameters": {
+          "operation": "executeQuery",
+          "query": "SELECT id, titulo FROM requerimientos WHERE titulo LIKE CONCAT('%', '{{ $fromAI(\"puesto\", \"Nombre del puesto a buscar\", \"string\") }}', '%') LIMIT 5;",
+          "options": {}
+        },
+        "credentials": {
+          "mySql": {
+            "id": "hv2WMAsfWMlNH5BB",
+            "name": "MySQL account"
+          }
+        }
+      },
+      {
+        "id": "g2",
+        "name": "Agente Lector de CV",
+        "type": "@n8n/n8n-nodes-langchain.agentTool",
+        "typeVersion": 3,
+        "position": [
+          1408,
+          1296
+        ],
+        "parameters": {
+          "toolDescription": "Lee los CV en PDF subidos por el reclutador, extrae nombres, apellidos, celular, correo y habilidades, y descarta candidatos duplicados. Úsalo en eventos leer_cv.",
+          "text": "={{ $fromAI('instruccion', 'IDs de CV a leer y requerimiento asociado', 'string') }}",
+          "options": {
+            "systemMessage": "Eres un analizador y extractor de currículums. Para cada CV: descarga su texto, extrae nombres, apellidos, celular (normalizado a 9 dígitos de Perú), correo, habilidades técnicas concretas y 3 a 5 habilidades blandas. Verifica si el candidato ya existe antes de devolverlo. Devuelve un arreglo JSON de candidatos y otro de descartados con su motivo.",
+            "maxIterations": 8
+          }
+        }
+      },
+      {
+        "id": "m2",
+        "name": "Modelo · CV",
+        "type": "@n8n/n8n-nodes-langchain.lmChatCohere",
+        "typeVersion": 1,
+        "position": [
+          1088,
+          1568
+        ],
+        "parameters": {
+          "options": {}
+        },
+        "credentials": {
+          "cohereApi": {
+            "id": "s57DRGf8sTC38S3K",
+            "name": "Cohere account"
+          }
+        }
+      },
+      {
+        "id": "g2a",
+        "name": "Descargar texto del CV",
+        "type": "n8n-nodes-base.httpRequestTool",
+        "typeVersion": 4.5,
+        "position": [
+          1248,
+          1568
+        ],
+        "parameters": {
+          "toolDescription": "Obtiene desde Laravel el texto extraído del PDF de un CV por su ID.",
+          "url": "=http://host.docker.internal:8000/api/n8n/cv/{{ $fromAI('cv_id', 'ID del CV subido', 'number') }}/texto",
+          "options": {}
+        }
+      },
+      {
+        "id": "g2b",
+        "name": "Normalizar celular (Perú)",
+        "type": "@n8n/n8n-nodes-langchain.toolCode",
+        "typeVersion": 1.3,
+        "position": [
+          1408,
+          1568
+        ],
+        "parameters": {
+          "description": "Normaliza un número de celular peruano a 9 dígitos. Devuelve INVALIDO si no cumple el formato.",
+          "jsCode": "const digitos = String(query).replace(/\\D/g, '');\nconst numero = digitos.startsWith('51') && digitos.length === 11 ? digitos.slice(2) : digitos;\n\nreturn /^9\\d{8}$/.test(numero) ? numero : 'INVALIDO';"
+        }
+      },
+      {
+        "id": "g2c",
+        "name": "Detectar candidato duplicado",
+        "type": "n8n-nodes-base.mySqlTool",
+        "typeVersion": 2.5,
+        "position": [
+          1568,
+          1568
+        ],
+        "parameters": {
+          "operation": "executeQuery",
+          "query": "SELECT id, nombres, apellidos FROM candidatos WHERE correo = '{{ $fromAI(\"correo\", \"Correo del candidato\", \"string\") }}' OR celular = '{{ $fromAI(\"celular\", \"Celular normalizado del candidato\", \"string\") }}' LIMIT 1;",
+          "options": {}
+        },
+        "credentials": {
+          "mySql": {
+            "id": "hv2WMAsfWMlNH5BB",
+            "name": "MySQL account"
+          }
+        }
+      },
+      {
+        "id": "g3",
+        "name": "Agente LinkedIn",
+        "type": "@n8n/n8n-nodes-langchain.agentTool",
+        "typeVersion": 3,
+        "position": [
+          2176,
+          1296
+        ],
+        "parameters": {
+          "toolDescription": "Busca perfiles públicos de LinkedIn en Perú que coincidan con un requerimiento y devuelve hasta 5 candidatos resumidos. Úsalo en eventos escanear_linkedin.",
+          "text": "={{ $fromAI('instruccion', 'Título del puesto, habilidades y límite de perfiles', 'string') }}",
+          "options": {
+            "systemMessage": "Eres un reclutador técnico. Arma la consulta de búsqueda, busca perfiles con Tavily, acepta solo URLs linkedin.com/in/ y pide al Agente Resumidor de perfiles que resuma cada uno. Nunca inventes correo ni celular: usa null.",
+            "maxIterations": 8
+          }
+        }
+      },
+      {
+        "id": "m3",
+        "name": "Modelo · LinkedIn",
+        "type": "@n8n/n8n-nodes-langchain.lmChatCohere",
+        "typeVersion": 1,
+        "position": [
+          1856,
+          1568
+        ],
+        "parameters": {
+          "options": {}
+        },
+        "credentials": {
+          "cohereApi": {
+            "id": "s57DRGf8sTC38S3K",
+            "name": "Cohere account"
+          }
+        }
+      },
+      {
+        "id": "g3a",
+        "name": "Armar consulta site:linkedin",
+        "type": "@n8n/n8n-nodes-langchain.toolCode",
+        "typeVersion": 1.3,
+        "position": [
+          2016,
+          1568
+        ],
+        "parameters": {
+          "description": "Construye la consulta de búsqueda de perfiles a partir del puesto y sus habilidades principales.",
+          "jsCode": "const terminos = String(query).trim();\n\nreturn `site:linkedin.com/in ${terminos} Perú`;"
+        }
+      },
+      {
+        "id": "g3b",
+        "name": "Buscar perfiles con Tavily",
+        "type": "n8n-nodes-base.httpRequestTool",
+        "typeVersion": 4.5,
+        "position": [
+          2176,
+          1568
+        ],
+        "parameters": {
+          "toolDescription": "Busca en la web perfiles públicos con la consulta indicada y devuelve título, URL y contenido de cada resultado.",
+          "method": "POST",
+          "url": "https://api.tavily.com/search",
+          "authentication": "genericCredentialType",
+          "genericAuthType": "httpHeaderAuth",
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ query: $fromAI('consulta', 'Consulta site:linkedin.com/in', 'string'), max_results: 10, search_depth: 'basic' }) }}",
+          "options": {}
+        },
+        "credentials": {
+          "httpHeaderAuth": {
+            "id": "zQsDsZsSncE1hZqg",
+            "name": "Header Auth account"
+          }
+        }
+      },
+      {
+        "id": "g3c",
+        "name": "Agente Resumidor de perfiles",
+        "type": "@n8n/n8n-nodes-langchain.agentTool",
+        "typeVersion": 3,
+        "position": [
+          2416,
+          1568
+        ],
+        "parameters": {
+          "toolDescription": "Resume un perfil de LinkedIn: separa nombres y apellidos y lista solo las habilidades técnicas que aparecen en el texto.",
+          "text": "={{ $fromAI('perfil', 'Título, URL y contenido del resultado de búsqueda', 'string') }}",
+          "options": {
+            "systemMessage": "Resume el perfil en JSON con nombres, apellidos (en Perú, los dos últimos términos), enlace_perfil, correo (null), celular (null), habilidades_tecnicas (solo las que aparecen en el texto) y habilidades_blandas.",
+            "maxIterations": 3
+          }
+        }
+      },
+      {
+        "id": "m3b",
+        "name": "Modelo · Resumidor",
+        "type": "@n8n/n8n-nodes-langchain.lmChatCohere",
+        "typeVersion": 1,
+        "position": [
+          2368,
+          1776
+        ],
+        "parameters": {
+          "options": {}
+        },
+        "credentials": {
+          "cohereApi": {
+            "id": "s57DRGf8sTC38S3K",
+            "name": "Cohere account"
+          }
+        }
+      },
+      {
+        "id": "g4",
+        "name": "Agente Evaluador",
+        "type": "@n8n/n8n-nodes-langchain.agentTool",
+        "typeVersion": 3,
+        "position": [
+          624,
+          1296
+        ],
+        "parameters": {
+          "toolDescription": "Compara las habilidades de los candidatos con las del requerimiento, calcula el % de coincidencia y recomienda a quién avanzar en el pipeline.",
+          "text": "={{ $fromAI('instruccion', 'Requerimiento y lista de candidatos a evaluar', 'string') }}",
+          "options": {
+            "systemMessage": "Eres un evaluador técnico. Obtén las habilidades del requerimiento, calcula el % de coincidencia de cada candidato y ordénalos de mayor a menor. Recomienda 'avanzar a evaluado' solo si la coincidencia es de 60% o más.",
+            "maxIterations": 6
+          }
+        }
+      },
+      {
+        "id": "m4",
+        "name": "Modelo · Evaluador",
+        "type": "@n8n/n8n-nodes-langchain.lmChatCohere",
+        "typeVersion": 1,
+        "position": [
+          304,
+          1568
+        ],
+        "parameters": {
+          "options": {}
+        },
+        "credentials": {
+          "cohereApi": {
+            "id": "s57DRGf8sTC38S3K",
+            "name": "Cohere account"
+          }
+        }
+      },
+      {
+        "id": "g4a",
+        "name": "Obtener habilidades del requerimiento",
+        "type": "n8n-nodes-base.mySqlTool",
+        "typeVersion": 2.5,
+        "position": [
+          464,
+          1568
+        ],
+        "parameters": {
+          "operation": "executeQuery",
+          "query": "SELECT h.nombre, h.tipo FROM requerimiento_habilidad rh JOIN habilidades h ON h.id = rh.habilidad_id WHERE rh.requerimiento_id = {{ $fromAI(\"requerimiento_id\", \"ID del requerimiento\", \"number\") }};",
+          "options": {}
+        },
+        "credentials": {
+          "mySql": {
+            "id": "hv2WMAsfWMlNH5BB",
+            "name": "MySQL account"
+          }
+        }
+      },
+      {
+        "id": "g4b",
+        "name": "Calcular % de coincidencia",
+        "type": "@n8n/n8n-nodes-langchain.toolCode",
+        "typeVersion": 1.3,
+        "position": [
+          624,
+          1568
+        ],
+        "parameters": {
+          "description": "Recibe un JSON {requeridas: [], candidato: []} y devuelve el porcentaje de coincidencia y las habilidades faltantes.",
+          "jsCode": "const { requeridas = [], candidato = [] } = JSON.parse(query);\nconst normalizar = (lista) => lista.map((h) => h.toLowerCase().trim());\n\nconst pedidas = normalizar(requeridas);\nconst tiene = new Set(normalizar(candidato));\nconst coinciden = pedidas.filter((h) => tiene.has(h));\n\nreturn JSON.stringify({\n  coincidencia: pedidas.length ? Math.round((coinciden.length / pedidas.length) * 100) : 0,\n  coinciden,\n  faltantes: pedidas.filter((h) => !tiene.has(h))\n});"
+        }
+      },
+      {
+        "id": "g4c",
+        "name": "Calculadora",
+        "type": "@n8n/n8n-nodes-langchain.toolCalculator",
+        "typeVersion": 1,
+        "position": [
+          784,
+          1568
+        ],
+        "parameters": {}
+      },
+      {
+        "id": "g5",
+        "name": "Agente de Documentos",
+        "type": "@n8n/n8n-nodes-langchain.agentTool",
+        "typeVersion": 3,
+        "position": [
+          3088,
+          1296
+        ],
+        "parameters": {
+          "toolDescription": "Genera el acta de contratación en PDF de una postulación y la firma digitalmente con SHA-256. Úsalo en eventos generar_acta.",
+          "text": "={{ $fromAI('instruccion', 'Datos de la postulación, candidato, puesto y fecha de inicio', 'string') }}",
+          "options": {
+            "systemMessage": "Eres el agente de documentos. Primero calcula el hash SHA-256 de los datos del acta, luego pide a Laravel generar el PDF con ese hash y devuelve el código del acta y la URL del PDF.",
+            "maxIterations": 4
+          }
+        }
+      },
+      {
+        "id": "m5",
+        "name": "Modelo · Documentos",
+        "type": "@n8n/n8n-nodes-langchain.lmChatCohere",
+        "typeVersion": 1,
+        "position": [
+          2848,
+          1568
+        ],
+        "parameters": {
+          "options": {}
+        },
+        "credentials": {
+          "cohereApi": {
+            "id": "s57DRGf8sTC38S3K",
+            "name": "Cohere account"
+          }
+        }
+      },
+      {
+        "id": "g5a",
+        "name": "Firmar con SHA-256",
+        "type": "@n8n/n8n-nodes-langchain.toolCode",
+        "typeVersion": 1.3,
+        "position": [
+          3008,
+          1568
+        ],
+        "parameters": {
+          "description": "Calcula el hash SHA-256 del contenido del acta para la firma digital.",
+          "jsCode": "const crypto = require('crypto');\n\nreturn crypto.createHash('sha256').update(String(query)).digest('hex');"
+        }
+      },
+      {
+        "id": "g5b",
+        "name": "Laravel: generar acta PDF",
+        "type": "n8n-nodes-base.httpRequestTool",
+        "typeVersion": 4.5,
+        "position": [
+          3168,
+          1568
+        ],
+        "parameters": {
+          "toolDescription": "Pide a Laravel generar el acta de contratación en PDF (DomPDF) con el hash de firma y devuelve su código y URL.",
+          "method": "POST",
+          "url": "http://host.docker.internal:8000/api/n8n/actas",
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ postulacion_id: $fromAI('postulacion_id', 'ID de la postulación', 'number'), hash_firma: $fromAI('hash', 'Hash SHA-256 del acta', 'string') }) }}",
+          "options": {}
+        }
+      },
+      {
+        "id": "e1",
+        "name": "Formatear error del agente",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1568,
+          64
+        ],
+        "parameters": {
+          "jsCode": "const evento = $('Verificar plan y usos de IA').first().json;\n\nreturn [{\n  json: {\n    ok: false,\n    tipo: evento.tipo,\n    sessionId: evento.sessionId,\n    mensaje: 'El asistente no pudo completar la tarea. Inténtalo nuevamente.',\n    error: $json.error ?? 'Error desconocido del agente'\n  }\n}];"
+        }
+      },
+      {
+        "id": "r3",
+        "name": "Responder error del agente",
+        "type": "n8n-nodes-base.respondToWebhook",
+        "typeVersion": 1.5,
+        "position": [
+          1776,
+          64
+        ],
+        "parameters": {
+          "respondWith": "json",
+          "responseBody": "={{ $json }}",
+          "options": {
+            "responseCode": 500
+          }
+        }
+      },
+      {
+        "id": "v1",
+        "name": "Validar salida del orquestador",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1568,
+          240
+        ],
+        "parameters": {
+          "mode": "runOnceForEachItem",
+          "jsCode": "const ACCIONES = [\n  'requerimiento_propuesto', 'candidatos_cv', 'candidatos_linkedin',\n  'evaluacion_candidatos', 'acta_generada', 'alertas', 'conversacion'\n];\n\nconst evento = $('Verificar plan y usos de IA').item.json;\nconst salida = $json.output ?? {};\n\nreturn {\n  json: {\n    empresa_id: evento.empresa_id,\n    usuario_id: evento.usuario_id,\n    sessionId: evento.sessionId,\n    accion: ACCIONES.includes(salida.accion) ? salida.accion : 'conversacion',\n    mensaje: salida.mensaje ?? '',\n    datos: salida.datos ?? {},\n    pasos_del_agente: ($json.intermediateSteps ?? []).length\n  }\n};"
+        }
+      },
+      {
+        "id": "w1",
+        "name": "¿Qué acción devolvió el agente?",
+        "type": "n8n-nodes-base.switch",
+        "typeVersion": 3.2,
+        "position": [
+          1776,
+          240
+        ],
+        "parameters": {
+          "rules": {
+            "values": [
+              {
+                "conditions": {
+                  "options": {
+                    "caseSensitive": true,
+                    "leftValue": "",
+                    "typeValidation": "strict",
+                    "version": 2
+                  },
+                  "combinator": "and",
+                  "conditions": [
+                    {
+                      "id": "c0a1b2c3-1001-4d5e-8f90-a1b2c3d4e5f6",
+                      "leftValue": "={{ $json.accion }}",
+                      "rightValue": "requerimiento_propuesto",
+                      "operator": {
+                        "type": "string",
+                        "operation": "equals"
+                      }
+                    }
+                  ]
+                },
+                "renameOutput": true,
+                "outputKey": "Requerimiento"
+              },
+              {
+                "conditions": {
+                  "options": {
+                    "caseSensitive": true,
+                    "leftValue": "",
+                    "typeValidation": "strict",
+                    "version": 2
+                  },
+                  "combinator": "and",
+                  "conditions": [
+                    {
+                      "id": "c0a1b2c3-1002-4d5e-8f90-a1b2c3d4e5f6",
+                      "leftValue": "={{ $json.accion }}",
+                      "rightValue": "candidatos_cv",
+                      "operator": {
+                        "type": "string",
+                        "operation": "equals"
+                      }
+                    }
+                  ]
+                },
+                "renameOutput": true,
+                "outputKey": "Candidatos CV"
+              },
+              {
+                "conditions": {
+                  "options": {
+                    "caseSensitive": true,
+                    "leftValue": "",
+                    "typeValidation": "strict",
+                    "version": 2
+                  },
+                  "combinator": "and",
+                  "conditions": [
+                    {
+                      "id": "c0a1b2c3-1003-4d5e-8f90-a1b2c3d4e5f6",
+                      "leftValue": "={{ $json.accion }}",
+                      "rightValue": "candidatos_linkedin",
+                      "operator": {
+                        "type": "string",
+                        "operation": "equals"
+                      }
+                    }
+                  ]
+                },
+                "renameOutput": true,
+                "outputKey": "Candidatos LinkedIn"
+              },
+              {
+                "conditions": {
+                  "options": {
+                    "caseSensitive": true,
+                    "leftValue": "",
+                    "typeValidation": "strict",
+                    "version": 2
+                  },
+                  "combinator": "and",
+                  "conditions": [
+                    {
+                      "id": "c0a1b2c3-1004-4d5e-8f90-a1b2c3d4e5f6",
+                      "leftValue": "={{ $json.accion }}",
+                      "rightValue": "evaluacion_candidatos",
+                      "operator": {
+                        "type": "string",
+                        "operation": "equals"
+                      }
+                    }
+                  ]
+                },
+                "renameOutput": true,
+                "outputKey": "Evaluación"
+              },
+              {
+                "conditions": {
+                  "options": {
+                    "caseSensitive": true,
+                    "leftValue": "",
+                    "typeValidation": "strict",
+                    "version": 2
+                  },
+                  "combinator": "and",
+                  "conditions": [
+                    {
+                      "id": "c0a1b2c3-1005-4d5e-8f90-a1b2c3d4e5f6",
+                      "leftValue": "={{ $json.accion }}",
+                      "rightValue": "acta_generada",
+                      "operator": {
+                        "type": "string",
+                        "operation": "equals"
+                      }
+                    }
+                  ]
+                },
+                "renameOutput": true,
+                "outputKey": "Acta"
+              },
+              {
+                "conditions": {
+                  "options": {
+                    "caseSensitive": true,
+                    "leftValue": "",
+                    "typeValidation": "strict",
+                    "version": 2
+                  },
+                  "combinator": "and",
+                  "conditions": [
+                    {
+                      "id": "c0a1b2c3-1006-4d5e-8f90-a1b2c3d4e5f6",
+                      "leftValue": "={{ $json.accion }}",
+                      "rightValue": "alertas",
+                      "operator": {
+                        "type": "string",
+                        "operation": "equals"
+                      }
+                    }
+                  ]
+                },
+                "renameOutput": true,
+                "outputKey": "Alertas"
+              }
+            ]
+          },
+          "options": {
+            "fallbackOutput": "extra",
+            "renameFallbackOutput": "Conversación"
+          }
+        }
+      },
+      {
+        "id": "h1",
+        "name": "Laravel: guardar borrador de requerimiento",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          -592,
+          1568
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "http://host.docker.internal:8000/api/n8n/requerimientos/borrador",
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ empresa_id: $json.empresa_id, usuario_id: $json.usuario_id, perfil: $json.datos }) }}",
+          "options": {}
+        }
+      },
+      {
+        "id": "h2",
+        "name": "Laravel: registrar candidatos de CV",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1088,
+          1296
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "http://host.docker.internal:8000/api/n8n/postulaciones/cv",
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ empresa_id: $json.empresa_id, requerimiento_id: $json.datos.requerimiento_id, candidatos: $json.datos.candidatos }) }}",
+          "options": {}
+        }
+      },
+      {
+        "id": "h3",
+        "name": "Laravel: registrar candidatos de LinkedIn",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1856,
+          1296
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "http://host.docker.internal:8000/api/n8n/postulaciones/linkedin",
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ empresa_id: $json.empresa_id, requerimiento_id: $json.datos.requerimiento_id, candidatos: $json.datos.candidatos }) }}",
+          "options": {}
+        }
+      },
+      {
+        "id": "h4",
+        "name": "Laravel: guardar evaluación",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          304,
+          1296
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "http://host.docker.internal:8000/api/n8n/postulaciones/evaluacion",
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ empresa_id: $json.empresa_id, evaluaciones: $json.datos.evaluaciones }) }}",
+          "options": {}
+        }
+      },
+      {
+        "id": "h5",
+        "name": "Laravel: adjuntar acta firmada",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          2768,
+          1296
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "http://host.docker.internal:8000/api/n8n/actas/confirmar",
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ empresa_id: $json.empresa_id, acta: $json.datos }) }}",
+          "options": {}
+        }
+      },
+      {
+        "id": "h6",
+        "name": "Laravel: notificar alertas",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          -400,
+          928
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "http://host.docker.internal:8000/api/n8n/alertas",
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ empresa_id: $json.empresa_id, alertas: $json.datos }) }}",
+          "options": {}
+        }
+      },
+      {
+        "id": "h7",
+        "name": "Mensaje para el chat",
+        "type": "n8n-nodes-base.set",
+        "typeVersion": 3.4,
+        "position": [
+          2016,
+          448
+        ],
+        "parameters": {
+          "assignments": {
+            "assignments": [
+              {
+                "id": "d1e2f3a4-2001-4b5c-9d6e-7f8091a2b3c4",
+                "name": "output",
+                "value": "={{ $json.mensaje }}",
+                "type": "string"
+              }
+            ]
+          },
+          "includeOtherFields": true,
+          "options": {}
+        }
+      },
+      {
+        "id": "z1",
+        "name": "Armar respuesta final",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          2240,
+          240
+        ],
+        "parameters": {
+          "mode": "runOnceForEachItem",
+          "jsCode": "const decision = $('Validar salida del orquestador').item.json;\n\nreturn {\n  json: {\n    ok: true,\n    sessionId: decision.sessionId,\n    accion: decision.accion,\n    mensaje: decision.mensaje,\n    pasos_del_agente: decision.pasos_del_agente,\n    resultado: $json,\n    procesado_en: new Date().toISOString()\n  }\n};"
+        }
+      },
+      {
+        "id": "z2",
+        "name": "Registrar uso de IA",
+        "type": "n8n-nodes-base.mySql",
+        "typeVersion": 2.4,
+        "onError": "continueRegularOutput",
+        "position": [
+          2864,
+          240
+        ],
+        "parameters": {
+          "operation": "executeQuery",
+          "query": "INSERT INTO auditoria (empresa_id, usuario_id, accion, detalle, created_at)\nVALUES ($1, $2, CONCAT('ia.', $3), $4, NOW());",
+          "options": {
+            "queryReplacement": "={{ $('Validar salida del orquestador').item.json.empresa_id }},{{ $('Validar salida del orquestador').item.json.usuario_id }},{{ $json.accion }},{{ $json.mensaje }}"
+          }
+        },
+        "credentials": {
+          "mySql": {
+            "id": "hv2WMAsfWMlNH5BB",
+            "name": "MySQL account"
+          }
+        }
+      },
+      {
+        "id": "z3",
+        "name": "Responder al origen",
+        "type": "n8n-nodes-base.respondToWebhook",
+        "typeVersion": 1.5,
+        "position": [
+          2464,
+          240
+        ],
+        "parameters": {
+          "respondWith": "json",
+          "responseBody": "={{ $json }}",
+          "options": {
+            "responseCode": 200
+          }
+        }
+      },
+      {
+        "id": "nv1",
+        "name": "Vista: Eventos de la aplicación",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          -720,
+          -80
+        ],
+        "parameters": {
+          "content": "## Eventos de la aplicación\nNo es una vista: es la puerta de entrada.\nLaravel envía aquí los eventos de todas las vistas (leer CV, escanear LinkedIn, generar acta…).\n**Prueba manual** carga 3 escenarios de prueba.",
+          "height": 580,
+          "width": 620,
+          "color": 7
+        }
+      },
+      {
+        "id": "nv2",
+        "name": "Vista: Dashboard",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          -720,
+          544
+        ],
+        "parameters": {
+          "content": "## Dashboard\nCasos de uso del agente:\n- Revisar alertas diarias (08:00)\n- Detectar vacantes sin candidatos · planes por vencer · requerimientos sin firma\n- Notificar alertas",
+          "height": 520,
+          "width": 620,
+          "color": 7
+        }
+      },
+      {
+        "id": "nv3",
+        "name": "Vista: Planes y pagos",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          -64,
+          -32
+        ],
+        "parameters": {
+          "content": "## Planes y pagos\nCasos de uso del agente:\n- Verificar plan y usos de IA\n- Consultar plan y usos de IA\n- Bloquear IA (plan Básico o límite demo) → responde 402",
+          "height": 532,
+          "width": 860,
+          "color": 6
+        }
+      },
+      {
+        "id": "nv4",
+        "name": "Vista: Integraciones de IA",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          848,
+          -80
+        ],
+        "parameters": {
+          "content": "## Integraciones de IA\nActor: **Agente Orquestador Dinamite**\nCasos de uso: Recibir evento de la aplicación · Planificar y delegar tarea · Usar memoria de sesión · Planificar pasos · Validar salida del orquestador · Responder al origen · Responder error del agente",
+          "height": 700,
+          "width": 1860,
+          "color": 4
+        }
+      },
+      {
+        "id": "nv5",
+        "name": "Vista: Auditoría",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          2736,
+          -80
+        ],
+        "parameters": {
+          "content": "## Auditoría\nCasos de uso del agente:\n- Registrar auditoría\n- Registrar uso de IA",
+          "height": 700,
+          "width": 520,
+          "color": 7
+        }
+      },
+      {
+        "id": "nv6",
+        "name": "Vista: Requerimientos",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          -720,
+          1088
+        ],
+        "parameters": {
+          "content": "## Requerimientos\nActor: **Agente de Requerimientos**\nCasos de uso: Conversar con el asistente · Entender contexto del puesto · Consultar catálogo de habilidades TI · Buscar requerimientos similares · Proponer título · Proponer habilidades técnicas y blandas · Guardar borrador de requerimiento",
+          "height": 900,
+          "width": 920,
+          "color": 5
+        }
+      },
+      {
+        "id": "nv7",
+        "name": "Vista: Postulaciones · Internos",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          240,
+          1088
+        ],
+        "parameters": {
+          "content": "## Postulaciones · Internos\nActor: **Agente Evaluador** (también lo usan CV y LinkedIn)\nCasos de uso: Evaluar candidatos · Obtener habilidades del requerimiento · Calcular % de coincidencia · Ordenar candidatos por coincidencia · Recomendar avanzar candidato · Guardar evaluación",
+          "height": 900,
+          "width": 740,
+          "color": 5
+        }
+      },
+      {
+        "id": "nv8",
+        "name": "Vista: Postulaciones · CV",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          1024,
+          1088
+        ],
+        "parameters": {
+          "content": "## Postulaciones · CV\nActor: **Agente Lector de CV**\nCasos de uso: Leer CV del candidato · Descargar texto del CV · Extraer datos del candidato · Normalizar celular (Perú) · Detectar candidato duplicado · Registrar candidatos de CV",
+          "height": 900,
+          "width": 740,
+          "color": 5
+        }
+      },
+      {
+        "id": "nv9",
+        "name": "Vista: Postulaciones · LinkedIn",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          1808,
+          1088
+        ],
+        "parameters": {
+          "content": "## Postulaciones · LinkedIn\nActores: **Agente LinkedIn** y **Agente Resumidor de perfiles**\nCasos de uso: Buscar perfiles en LinkedIn · Armar consulta site:linkedin · Buscar perfiles con Tavily · Resumir hasta 5 perfiles · Registrar candidatos de LinkedIn",
+          "height": 900,
+          "width": 860,
+          "color": 5
+        }
+      },
+      {
+        "id": "nv10",
+        "name": "Vista: Postulaciones · Acta de contratación",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          2704,
+          1088
+        ],
+        "parameters": {
+          "content": "## Postulaciones · Acta de contratación\nActor: **Agente de Documentos**\nCasos de uso: Generar acta de contratación · Firmar con SHA-256 · Generar acta PDF · Adjuntar acta firmada",
+          "height": 900,
+          "width": 740,
+          "color": 5
+        }
+      },
+      {
+        "id": "2eba5fc3-bc33-443f-942f-93ee0ee7f8d2",
+        "name": "Entender contexto del puesto",
+        "type": "@n8n/n8n-nodes-langchain.toolThink",
+        "typeVersion": 1,
+        "position": [
+          -304,
+          1760
+        ],
+        "parameters": {
+          "description": "Úsala primero para entender el contexto del puesto: tipo de rol (infraestructura, desarrollo o datos), nivel y qué información falta preguntar al reclutador."
+        }
+      },
+      {
+        "id": "35409dfc-acd4-466a-818c-a9b2a2ca69a3",
+        "name": "Proponer título",
+        "type": "@n8n/n8n-nodes-langchain.toolCode",
+        "typeVersion": 1.3,
+        "position": [
+          -144,
+          1760
+        ],
+        "parameters": {
+          "description": "Recibe el título sugerido del puesto y lo devuelve limpio, con mayúscula inicial y como máximo 60 caracteres.",
+          "jsCode": "const titulo = String(query).replace(/\\s+/g, ' ').trim();\nconst limpio = titulo.charAt(0).toUpperCase() + titulo.slice(1);\n\nreturn limpio.length > 60 ? limpio.slice(0, 60).trim() : limpio;"
+        }
+      },
+      {
+        "id": "c614553a-edcc-4a1a-9358-82a5e15c3ac1",
+        "name": "Proponer habilidades técnicas y blandas",
+        "type": "@n8n/n8n-nodes-langchain.toolCode",
+        "typeVersion": 1.3,
+        "position": [
+          16,
+          1760
+        ],
+        "parameters": {
+          "description": "Recibe un JSON {tecnicas: [], blandas: []} y devuelve las habilidades sin términos genéricos y con 3 a 5 habilidades blandas.",
+          "jsCode": "const genericos = ['programación', 'redes', 'informática', 'sistemas', 'computación'];\nconst { tecnicas = [], blandas = [] } = JSON.parse(query);\n\nconst habilidadesTecnicas = [...new Set(tecnicas.map(h => h.trim()))]\n  .filter(h => h && !genericos.includes(h.toLowerCase()));\nconst habilidadesBlandas = [...new Set(blandas.map(h => h.trim()))].filter(Boolean).slice(0, 5);\n\nreturn JSON.stringify({\n  habilidades_tecnicas: habilidadesTecnicas,\n  habilidades_blandas: habilidadesBlandas,\n  faltan_blandas: habilidadesBlandas.length < 3\n});"
+        }
+      },
+      {
+        "id": "4cb57c39-cf7c-40b1-bcc5-ea58755a4fb2",
+        "name": "Evaluar candidatos",
+        "type": "@n8n/n8n-nodes-langchain.toolCode",
+        "typeVersion": 1.3,
+        "position": [
+          464,
+          1760
+        ],
+        "parameters": {
+          "description": "Recibe un JSON {requeridas: [], candidatos: [{id, habilidades: []}]} y devuelve, por candidato, las habilidades que coinciden y las que faltan.",
+          "jsCode": "const { requeridas = [], candidatos = [] } = JSON.parse(query);\nconst requeridasNormalizadas = requeridas.map(h => h.toLowerCase().trim());\n\nreturn JSON.stringify(candidatos.map(candidato => {\n  const propias = (candidato.habilidades || []).map(h => h.toLowerCase().trim());\n  return {\n    id: candidato.id,\n    coincidencias: requeridasNormalizadas.filter(h => propias.includes(h)),\n    faltantes: requeridasNormalizadas.filter(h => !propias.includes(h)),\n    total_requeridas: requeridasNormalizadas.length\n  };\n}));"
+        }
+      },
+      {
+        "id": "4a9f8d28-411f-49c8-a63a-ca2238ff2b37",
+        "name": "Ordenar candidatos por coincidencia",
+        "type": "@n8n/n8n-nodes-langchain.toolCode",
+        "typeVersion": 1.3,
+        "position": [
+          624,
+          1760
+        ],
+        "parameters": {
+          "description": "Recibe un arreglo JSON de candidatos con 'porcentaje' y lo devuelve ordenado de mayor a menor coincidencia.",
+          "jsCode": "const candidatos = JSON.parse(query);\n\nreturn JSON.stringify([...candidatos].sort((a, b) => b.porcentaje - a.porcentaje));"
+        }
+      },
+      {
+        "id": "aee9c69c-12ad-43e8-9c83-d48d9c11cb4d",
+        "name": "Recomendar avanzar candidato",
+        "type": "@n8n/n8n-nodes-langchain.toolCode",
+        "typeVersion": 1.3,
+        "position": [
+          784,
+          1760
+        ],
+        "parameters": {
+          "description": "Recibe un arreglo JSON de candidatos con 'porcentaje' y marca 'avanzar a evaluado' a quienes tienen 60% o más de coincidencia.",
+          "jsCode": "const UMBRAL = 60;\nconst candidatos = JSON.parse(query);\n\nreturn JSON.stringify(candidatos.map(c => ({\n  ...c,\n  recomendacion: c.porcentaje >= UMBRAL ? 'avanzar a evaluado' : 'mantener en postulado'\n})));"
+        }
+      },
+      {
+        "id": "a9ae460a-9add-429e-8f3c-3dedc1857e0c",
+        "name": "Leer CV del candidato",
+        "type": "@n8n/n8n-nodes-langchain.toolCode",
+        "typeVersion": 1.3,
+        "position": [
+          1248,
+          1760
+        ],
+        "parameters": {
+          "description": "Recibe el texto completo del CV y lo separa en secciones (datos, experiencia, educación, habilidades) para extraer los datos.",
+          "jsCode": "const texto = String(query);\nconst titulos = ['experiencia', 'educación', 'formación', 'habilidades', 'conocimientos', 'idiomas'];\nconst secciones = { datos: '' };\nlet actual = 'datos';\n\nfor (const linea of texto.split(/\\r?\\n/)) {\n  const titulo = titulos.find(t => linea.toLowerCase().trim().startsWith(t));\n  if (titulo) { actual = titulo; secciones[actual] = ''; continue; }\n  secciones[actual] += linea + '\\n';\n}\n\nreturn JSON.stringify(secciones);"
+        }
+      },
+      {
+        "id": "ef5553a0-378f-48a4-96e3-dcce51bc0271",
+        "name": "Extraer datos del candidato",
+        "type": "@n8n/n8n-nodes-langchain.toolCode",
+        "typeVersion": 1.3,
+        "position": [
+          1408,
+          1760
+        ],
+        "parameters": {
+          "description": "Recibe la sección de datos del CV y extrae correo y celular. Los nombres y apellidos los completa el agente; si falta un dato devuelve null.",
+          "jsCode": "const texto = String(query);\nconst correo = texto.match(/[\\w.+-]+@[\\w-]+\\.[\\w.-]+/);\nconst celular = texto.match(/(?:\\+?51\\s?)?9\\d{2}\\s?\\d{3}\\s?\\d{3}/);\n\nreturn JSON.stringify({\n  correo: correo ? correo[0].toLowerCase() : null,\n  celular: celular ? celular[0] : null\n});"
+        }
+      },
+      {
+        "id": "221d0a08-47bb-41b7-868f-65a052ab103b",
+        "name": "Buscar perfiles en LinkedIn",
+        "type": "@n8n/n8n-nodes-langchain.toolCode",
+        "typeVersion": 1.3,
+        "position": [
+          2016,
+          1760
+        ],
+        "parameters": {
+          "description": "Recibe los resultados JSON de Tavily y deja solo perfiles públicos de LinkedIn (linkedin.com/in), sin repetidos.",
+          "jsCode": "const resultados = JSON.parse(query).results || [];\nconst vistos = new Set();\n\nreturn JSON.stringify(resultados.filter(r => {\n  const esPerfil = /linkedin\\.com\\/in\\//i.test(r.url || '');\n  if (!esPerfil || vistos.has(r.url)) { return false; }\n  vistos.add(r.url);\n  return true;\n}));"
+        }
+      },
+      {
+        "id": "ccdcc8c8-7164-4720-a5ce-ed9e5709a9f2",
+        "name": "Resumir hasta 5 perfiles",
+        "type": "@n8n/n8n-nodes-langchain.toolCode",
+        "typeVersion": 1.3,
+        "position": [
+          2544,
+          1776
+        ],
+        "parameters": {
+          "description": "Recibe el arreglo JSON de perfiles de LinkedIn y devuelve como máximo 5, con título, URL y contenido recortado para resumirlos.",
+          "jsCode": "const LIMITE = 5;\nconst perfiles = JSON.parse(query);\n\nreturn JSON.stringify(perfiles.slice(0, LIMITE).map(p => ({\n  titulo: p.title,\n  url: p.url,\n  contenido: String(p.content || '').slice(0, 1500)\n})));"
+        }
+      },
+      {
+        "id": "53ad2d65-8642-4cc8-9f41-b1652a78a9e4",
+        "name": "Generar acta de contratación",
+        "type": "@n8n/n8n-nodes-langchain.toolCode",
+        "typeVersion": 1.3,
+        "position": [
+          3328,
+          1568
+        ],
+        "parameters": {
+          "description": "Recibe un JSON {empresa, requerimiento, candidato, fecha_inicio} y arma el contenido del acta de contratación que luego se firma y se convierte en PDF.",
+          "jsCode": "const { empresa, requerimiento, candidato, fecha_inicio } = JSON.parse(query);\n\nreturn JSON.stringify({\n  titulo: 'Acta de contratación',\n  fecha_emision: new Date().toISOString().slice(0, 10),\n  empresa,\n  puesto: requerimiento?.titulo ?? null,\n  contratado: `${candidato?.nombres ?? ''} ${candidato?.apellidos ?? ''}`.trim() || null,\n  fecha_inicio: fecha_inicio ?? null\n});"
+        }
+      },
+      {
+        "id": "370721e6-9ef7-4b2c-bc49-db4d58fdcb00",
+        "name": "Planificar y delegar tarea",
+        "type": "@n8n/n8n-nodes-langchain.toolCode",
+        "typeVersion": 1.3,
+        "position": [
+          1472,
+          480
+        ],
+        "parameters": {
+          "description": "Recibe el tipo de evento y devuelve qué sub-agente debe atenderlo.",
+          "jsCode": "const delegacion = {\n  chat_requerimiento: 'Agente de Requerimientos',\n  evaluar_internos: 'Agente Evaluador',\n  leer_cv: 'Agente Lector de CV',\n  escanear_linkedin: 'Agente LinkedIn',\n  generar_acta: 'Agente de Documentos',\n  alertas_diarias: 'Agente Orquestador Dinamite'\n};\n\nreturn delegacion[String(query).trim()] ?? 'conversacion';"
+        }
+      },
+      {
+        "id": "94706bf2-b1ba-410a-adbd-38742fc77105",
+        "name": "Detectar vacantes sin candidatos",
+        "type": "n8n-nodes-base.mySqlTool",
+        "typeVersion": 2.5,
+        "position": [
+          -672,
+          896
+        ],
+        "parameters": {
+          "operation": "executeQuery",
+          "query": "SELECT r.id, r.titulo FROM requerimientos r LEFT JOIN postulaciones p ON p.requerimiento_id = r.id WHERE r.estado = 'activo' GROUP BY r.id, r.titulo HAVING COUNT(p.id) = 0;",
+          "options": {}
+        },
+        "credentials": {
+          "mySql": {
+            "id": "hv2WMAsfWMlNH5BB",
+            "name": "MySQL account"
+          }
+        }
+      },
+      {
+        "id": "e5e614ab-4eb3-432d-bc48-c8aa9a776837",
+        "name": "Detectar planes por vencer",
+        "type": "n8n-nodes-base.mySqlTool",
+        "typeVersion": 2.5,
+        "position": [
+          -528,
+          848
+        ],
+        "parameters": {
+          "operation": "executeQuery",
+          "query": "SELECT e.id, e.razon_social, s.fecha_fin FROM suscripciones s JOIN empresas e ON e.id = s.empresa_id WHERE s.fecha_fin BETWEEN CURDATE() AND CURDATE() + INTERVAL 7 DAY;",
+          "options": {}
+        },
+        "credentials": {
+          "mySql": {
+            "id": "hv2WMAsfWMlNH5BB",
+            "name": "MySQL account"
+          }
+        }
+      },
+      {
+        "id": "ea7938a5-8f26-4d1c-b21e-3407bc3d2772",
+        "name": "Detectar requerimientos sin firma",
+        "type": "n8n-nodes-base.mySqlTool",
+        "typeVersion": 2.5,
+        "position": [
+          -272,
+          816
+        ],
+        "parameters": {
+          "operation": "executeQuery",
+          "query": "SELECT id, titulo FROM requerimientos WHERE firma_hash IS NULL;",
+          "options": {}
+        },
+        "credentials": {
+          "mySql": {
+            "id": "hv2WMAsfWMlNH5BB",
+            "name": "MySQL account"
+          }
+        }
+      }
+    ],
+    "connections": {
+      "Recibir evento de la aplicación": {
+        "main": [
+          [
+            {
+              "node": "Unificar evento",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Chat del Reclutador": {
+        "main": [
+          [
+            {
+              "node": "Normalizar mensaje del chat",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Revisar alertas diarias (08:00)": {
+        "main": [
+          [
+            {
+              "node": "Construir evento diario",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Prueba manual": {
+        "main": [
+          [
+            {
+              "node": "Datos de prueba",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Normalizar mensaje del chat": {
+        "main": [
+          [
+            {
+              "node": "Unificar evento",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Construir evento diario": {
+        "main": [
+          [
+            {
+              "node": "Unificar evento",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Datos de prueba": {
+        "main": [
+          [
+            {
+              "node": "Unificar evento",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Unificar evento": {
+        "main": [
+          [
+            {
+              "node": "Consultar plan y usos de IA",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Consultar plan y usos de IA": {
+        "main": [
+          [
+            {
+              "node": "Verificar plan y usos de IA",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Verificar plan y usos de IA": {
+        "main": [
+          [
+            {
+              "node": "¿Puede usar IA?",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "¿Puede usar IA?": {
+        "main": [
+          [
+            {
+              "node": "Agente Orquestador Dinamite",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Bloquear IA (plan Básico o límite demo)",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Bloquear IA (plan Básico o límite demo)": {
+        "main": [
+          [
+            {
+              "node": "Responder: IA no disponible",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Agente Orquestador Dinamite": {
+        "main": [
+          [
+            {
+              "node": "Validar salida del orquestador",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Formatear error del agente",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Formatear error del agente": {
+        "main": [
+          [
+            {
+              "node": "Responder error del agente",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Modelo · Orquestador": {
+        "ai_languageModel": [
+          [
+            {
+              "node": "Agente Orquestador Dinamite",
+              "type": "ai_languageModel",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Usar memoria de sesión": {
+        "ai_memory": [
+          [
+            {
+              "node": "Agente Orquestador Dinamite",
+              "type": "ai_memory",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Planificar pasos": {
+        "ai_tool": [
+          [
+            {
+              "node": "Agente Orquestador Dinamite",
+              "type": "ai_tool",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Laravel: registrar auditoría": {
+        "ai_tool": [
+          [
+            {
+              "node": "Agente Orquestador Dinamite",
+              "type": "ai_tool",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Formato de respuesta": {
+        "ai_outputParser": [
+          [
+            {
+              "node": "Agente Orquestador Dinamite",
+              "type": "ai_outputParser",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Agente de Requerimientos": {
+        "ai_tool": [
+          [
+            {
+              "node": "Agente Orquestador Dinamite",
+              "type": "ai_tool",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Agente Lector de CV": {
+        "ai_tool": [
+          [
+            {
+              "node": "Agente Orquestador Dinamite",
+              "type": "ai_tool",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Agente LinkedIn": {
+        "ai_tool": [
+          [
+            {
+              "node": "Agente Orquestador Dinamite",
+              "type": "ai_tool",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Agente Evaluador": {
+        "ai_tool": [
+          [
+            {
+              "node": "Agente Orquestador Dinamite",
+              "type": "ai_tool",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Agente de Documentos": {
+        "ai_tool": [
+          [
+            {
+              "node": "Agente Orquestador Dinamite",
+              "type": "ai_tool",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Modelo · Requerimientos": {
+        "ai_languageModel": [
+          [
+            {
+              "node": "Agente de Requerimientos",
+              "type": "ai_languageModel",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Consultar catálogo de habilidades TI": {
+        "ai_tool": [
+          [
+            {
+              "node": "Agente de Requerimientos",
+              "type": "ai_tool",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Buscar requerimientos similares": {
+        "ai_tool": [
+          [
+            {
+              "node": "Agente de Requerimientos",
+              "type": "ai_tool",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Modelo · CV": {
+        "ai_languageModel": [
+          [
+            {
+              "node": "Agente Lector de CV",
+              "type": "ai_languageModel",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Descargar texto del CV": {
+        "ai_tool": [
+          [
+            {
+              "node": "Agente Lector de CV",
+              "type": "ai_tool",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Normalizar celular (Perú)": {
+        "ai_tool": [
+          [
+            {
+              "node": "Agente Lector de CV",
+              "type": "ai_tool",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Detectar candidato duplicado": {
+        "ai_tool": [
+          [
+            {
+              "node": "Agente Lector de CV",
+              "type": "ai_tool",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Modelo · LinkedIn": {
+        "ai_languageModel": [
+          [
+            {
+              "node": "Agente LinkedIn",
+              "type": "ai_languageModel",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Armar consulta site:linkedin": {
+        "ai_tool": [
+          [
+            {
+              "node": "Agente LinkedIn",
+              "type": "ai_tool",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Buscar perfiles con Tavily": {
+        "ai_tool": [
+          [
+            {
+              "node": "Agente LinkedIn",
+              "type": "ai_tool",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Agente Resumidor de perfiles": {
+        "ai_tool": [
+          [
+            {
+              "node": "Agente LinkedIn",
+              "type": "ai_tool",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Modelo · Resumidor": {
+        "ai_languageModel": [
+          [
+            {
+              "node": "Agente Resumidor de perfiles",
+              "type": "ai_languageModel",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Modelo · Evaluador": {
+        "ai_languageModel": [
+          [
+            {
+              "node": "Agente Evaluador",
+              "type": "ai_languageModel",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Obtener habilidades del requerimiento": {
+        "ai_tool": [
+          [
+            {
+              "node": "Agente Evaluador",
+              "type": "ai_tool",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Calcular % de coincidencia": {
+        "ai_tool": [
+          [
+            {
+              "node": "Agente Evaluador",
+              "type": "ai_tool",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Calculadora": {
+        "ai_tool": [
+          [
+            {
+              "node": "Agente Evaluador",
+              "type": "ai_tool",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Modelo · Documentos": {
+        "ai_languageModel": [
+          [
+            {
+              "node": "Agente de Documentos",
+              "type": "ai_languageModel",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Firmar con SHA-256": {
+        "ai_tool": [
+          [
+            {
+              "node": "Agente de Documentos",
+              "type": "ai_tool",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Laravel: generar acta PDF": {
+        "ai_tool": [
+          [
+            {
+              "node": "Agente de Documentos",
+              "type": "ai_tool",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Validar salida del orquestador": {
+        "main": [
+          [
+            {
+              "node": "¿Qué acción devolvió el agente?",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "¿Qué acción devolvió el agente?": {
+        "main": [
+          [
+            {
+              "node": "Laravel: guardar borrador de requerimiento",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Laravel: registrar candidatos de CV",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Laravel: registrar candidatos de LinkedIn",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Laravel: guardar evaluación",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Laravel: adjuntar acta firmada",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Laravel: notificar alertas",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Mensaje para el chat",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Laravel: guardar borrador de requerimiento": {
+        "main": [
+          [
+            {
+              "node": "Armar respuesta final",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Laravel: registrar candidatos de CV": {
+        "main": [
+          [
+            {
+              "node": "Armar respuesta final",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Laravel: registrar candidatos de LinkedIn": {
+        "main": [
+          [
+            {
+              "node": "Armar respuesta final",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Laravel: guardar evaluación": {
+        "main": [
+          [
+            {
+              "node": "Armar respuesta final",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Laravel: adjuntar acta firmada": {
+        "main": [
+          [
+            {
+              "node": "Armar respuesta final",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Laravel: notificar alertas": {
+        "main": [
+          [
+            {
+              "node": "Armar respuesta final",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Mensaje para el chat": {
+        "main": [
+          [
+            {
+              "node": "Armar respuesta final",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Armar respuesta final": {
+        "main": [
+          [
+            {
+              "node": "Registrar uso de IA",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "Responder al origen",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Entender contexto del puesto": {
+        "ai_tool": [
+          [
+            {
+              "node": "Agente de Requerimientos",
+              "type": "ai_tool",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Proponer título": {
+        "ai_tool": [
+          [
+            {
+              "node": "Agente de Requerimientos",
+              "type": "ai_tool",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Proponer habilidades técnicas y blandas": {
+        "ai_tool": [
+          [
+            {
+              "node": "Agente de Requerimientos",
+              "type": "ai_tool",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Evaluar candidatos": {
+        "ai_tool": [
+          [
+            {
+              "node": "Agente Evaluador",
+              "type": "ai_tool",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Ordenar candidatos por coincidencia": {
+        "ai_tool": [
+          [
+            {
+              "node": "Agente Evaluador",
+              "type": "ai_tool",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Recomendar avanzar candidato": {
+        "ai_tool": [
+          [
+            {
+              "node": "Agente Evaluador",
+              "type": "ai_tool",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Leer CV del candidato": {
+        "ai_tool": [
+          [
+            {
+              "node": "Agente Lector de CV",
+              "type": "ai_tool",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Extraer datos del candidato": {
+        "ai_tool": [
+          [
+            {
+              "node": "Agente Lector de CV",
+              "type": "ai_tool",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Buscar perfiles en LinkedIn": {
+        "ai_tool": [
+          [
+            {
+              "node": "Agente LinkedIn",
+              "type": "ai_tool",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Resumir hasta 5 perfiles": {
+        "ai_tool": [
+          [
+            {
+              "node": "Agente Resumidor de perfiles",
+              "type": "ai_tool",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Generar acta de contratación": {
+        "ai_tool": [
+          [
+            {
+              "node": "Agente de Documentos",
+              "type": "ai_tool",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Planificar y delegar tarea": {
+        "ai_tool": [
+          [
+            {
+              "node": "Agente Orquestador Dinamite",
+              "type": "ai_tool",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Detectar vacantes sin candidatos": {
+        "ai_tool": [
+          [
+            {
+              "node": "Agente Orquestador Dinamite",
+              "type": "ai_tool",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Detectar planes por vencer": {
+        "ai_tool": [
+          [
+            {
+              "node": "Agente Orquestador Dinamite",
+              "type": "ai_tool",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Detectar requerimientos sin firma": {
+        "ai_tool": [
+          [
+            {
+              "node": "Agente Orquestador Dinamite",
+              "type": "ai_tool",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "saveManualExecutions": true,
+      "saveDataErrorExecution": "all",
+      "saveDataSuccessExecution": "all",
+      "timezone": "America/Lima",
+      "executionOrder": "v1",
+      "binaryMode": "separate"
+    },
+    "staticData": {
+      "node:Revisar alertas diarias (08:00)": {
+        "recurrenceRules": [
+          null
+        ],
+        "recurrenceRuleSignatures": [
+          null
+        ]
+      }
+    },
+    "meta": {
+      "templateCredsSetupCompleted": true
+    },
+    "nodeGroups": [],
+    "pinData": {},
+    "versionId": "b20e46f2-a63c-41e4-889c-8c35a92ac38c",
+    "activeVersionId": "b20e46f2-a63c-41e4-889c-8c35a92ac38c",
+    "versionCounter": 25,
+    "triggerCount": 3,
+    "sourceWorkflowId": null,
+    "tags": [],
+    "shared": [
+      {
+        "updatedAt": "2026-12-08T22:21:14.126Z",
+        "createdAt": "2026-12-08T22:21:14.126Z",
+        "role": "workflow:owner",
+        "workflowId": "YOZ1PbmWvZWOeCX1",
+        "projectId": "TRd2V07qjqR9P5bJ",
+        "project": {
+          "updatedAt": "2026-09-21T17:05:28.391Z",
+          "createdAt": "2026-09-21T17:04:51.247Z",
+          "id": "TRd2V07qjqR9P5bJ",
+          "name": "Diego Iparraguirre <diegueliparraguirre2021@gmail.com>",
+          "type": "personal",
+          "icon": null,
+          "description": null,
+          "customTelemetryTags": [],
+          "creatorId": "23e08157-f5af-4fbb-bf88-e738abe368c3"
+        }
+      }
+    ],
+    "versionMetadata": {
+      "name": "Version b20e46f2",
+      "description": ""
+    }
+  }
+]
