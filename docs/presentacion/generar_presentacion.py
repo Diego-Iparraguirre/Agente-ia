@@ -1,9 +1,15 @@
 """Genera la presentación de Dinamite Team con hipervínculos entre diapositivas.
 
 Flujo: portada → qué es → problema → solución → actores → índice de vistas
-→ (vista: caso de uso) → (vista: arquitectura en n8n, si actúa un agente).
+→ (vista: caso de uso) → (vista: diagrama de secuencia, paso a paso si actúa un agente)
+→ (vista: arquitectura en n8n, si actúa un agente).
+
+Las imágenes de secuencia salen de docs/secuencias/exportar.py.
 """
 
+import json
+import re
+import unicodedata
 from pathlib import Path
 
 from PIL import Image
@@ -16,6 +22,7 @@ from pptx.util import Inches, Pt
 BASE = Path("/home/diego/Documentos/Agente/app/docs/presentacion")
 DIR_DCU = BASE / "casos_de_uso"
 DIR_ARQ = BASE / "arquitectura"
+DIR_SEC = BASE / "secuencias"
 SALIDA = BASE / "Presentacion_Dinamite_Team.pptx"
 
 OSCURO = RGBColor(0x1C, 0x19, 0x17)
@@ -176,6 +183,29 @@ def titulo_contenido(slide, titulo, etiqueta=None, color_etiqueta=MARCA):
               color_etiqueta, True)
     texto(slide, Inches(0.6), Inches(0.75), Inches(12.1), Inches(0.8), titulo, 34, OSCURO, True,
           FUENTE_TITULO, nombre="Título")
+
+
+def slug(texto_vista: str) -> str:
+    """Igual que en docs/secuencias/exportar.py: nombre de archivo de la secuencia de una vista."""
+    plano = unicodedata.normalize("NFKD", texto_vista).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]+", "_", plano.lower()).strip("_")
+
+
+def diapositiva_secuencia(vista, con_agente, ruta, subtitulo, detalle):
+    """Diapositiva con el diagrama de secuencia (completo o hasta un paso)."""
+    slide = nueva()
+    fondo(slide, CLARO)
+    color = AGENTE if con_agente else MARCA
+    texto(slide, Inches(0.6), Inches(0.3), Inches(10), Inches(0.35), "DIAGRAMA DE SECUENCIA", 12, color, True)
+    texto(slide, Inches(0.6), Inches(0.55), Inches(12.1), Inches(0.65), vista, 28, OSCURO, True,
+          FUENTE_TITULO, nombre="Título")
+    texto(slide, Inches(0.6), Inches(1.15), Inches(12.1), Inches(0.45), subtitulo, 14,
+          AGENTE_OSCURO if con_agente else TENUE, con_agente)
+    if not ruta.exists():
+        raise SystemExit(f"Falta la secuencia {ruta.name}: ejecuta docs/secuencias/exportar.py")
+    imagen_ajustada(slide, ruta, Inches(0.6), Inches(1.65), Inches(12.1), Inches(4.85),
+                    f"Diagrama de secuencia de la vista {vista}. {detalle}")
+    return slide
 
 
 def nueva():
@@ -368,6 +398,7 @@ texto(indice, Inches(0.6), Inches(1.55), Inches(12), Inches(0.4),
       15, TENUE)
 
 # 7+. Una diapositiva de caso de uso por vista, y su arquitectura si actúa un agente
+PASOS = json.loads((DIR_SEC / "pasos.json").read_text(encoding="utf-8"))
 diapositivas = []
 for vista, imagen, lista_actores, ruta_app, descripcion, con_agente in VISTAS:
     caso = nueva()
@@ -378,7 +409,21 @@ for vista, imagen, lista_actores, ruta_app, descripcion, con_agente in VISTAS:
           f"{descripcion}  Vista en la app: {ruta_app}", 14, TENUE)
     imagen_ajustada(caso, DIR_DCU / imagen, Inches(0.6), Inches(2.05), Inches(12.1), Inches(4.45),
                     f"Diagrama de casos de uso de la vista {vista}. Actores: {lista_actores}")
-    texto(caso, Inches(0.6), Inches(6.7), Inches(7.6), Inches(0.5), f"Actores: {lista_actores}", 12, TENUE)
+    texto(caso, Inches(0.6), Inches(6.7), Inches(5.5), Inches(0.5), f"Actores: {lista_actores}", 12, TENUE)
+
+    # Diagrama de secuencia: siempre el completo; en vistas con agente, además el paso a paso
+    base_sec = "sec_" + slug(vista)
+    pasos = PASOS[vista]["pasos"]
+    secuencias = [diapositiva_secuencia(
+        vista, con_agente, DIR_SEC / f"{base_sec}.png",
+        "Diagrama completo. En azul: participantes y mensajes del agente." if con_agente
+        else "Flujo completo de la vista: mensajes entre actores, Laravel y MySQL.", "Flujo completo.")]
+    if con_agente and pasos:
+        for numero, mensajes in pasos.items():
+            secuencias.append(diapositiva_secuencia(
+                vista, True, DIR_SEC / f"{base_sec}_paso_{int(numero):02d}.png",
+                f"Paso {numero} de {len(pasos)}: " + " · ".join(re.sub(r"^\d+: ", "", m) for m in mensajes),
+                f"Hasta el paso {numero}."))
 
     arquitectura = None
     if con_agente:
@@ -411,7 +456,7 @@ for vista, imagen, lista_actores, ruta_app, descripcion, con_agente in VISTAS:
                 imagen_ajustada(arquitectura, captura, x, Inches(2.45), ancho, Inches(4.05),
                                 f"Arquitectura en n8n: nota {captura.stem}")
                 x += ancho + hueco
-    diapositivas.append((vista, con_agente, caso, arquitectura))
+    diapositivas.append((vista, con_agente, caso, arquitectura, secuencias))
 
 # Cierre
 cierre = nueva()
@@ -420,14 +465,14 @@ texto(cierre, Inches(0.5), Inches(1.5), Inches(12.33), Inches(4.5), "Gracias", 1
       alinear=PP_ALIGN.CENTER, ancla=MSO_ANCHOR.MIDDLE, nombre="Título")
 
 # Enlaces de las vistas de la diapositiva "Cómo lo resuelve"
-destinos = {vista: caso for vista, _, caso, _ in diapositivas}
+destinos = {vista: caso for vista, _, caso, _, _ in diapositivas}
 for forma, vista in enlaces_vistas:
     forma.click_action.target_slide = destinos[vista]
 
 # Botones del índice: 13 vistas en 3 columnas
 columnas = 3
 ancho_b, alto_b = Inches(3.95), Inches(0.62)
-for i, (vista, con_agente, caso, _) in enumerate(diapositivas):
+for i, (vista, con_agente, caso, _, _) in enumerate(diapositivas):
     col, fila = i % columnas, i // columnas
     x = Inches(0.6) + col * (ancho_b + Inches(0.12))
     y = Inches(2.15) + fila * (alto_b + Inches(0.18))
@@ -441,10 +486,44 @@ for i, (vista, con_agente, caso, _) in enumerate(diapositivas):
 boton(indice, Inches(10.6), Inches(6.6), Inches(2.1), Inches(0.5), "Terminar →", cierre, OSCURO, CLARO, 13)
 
 # Botones de navegación en cada vista
-for vista, con_agente, caso, arquitectura in diapositivas:
-    boton(caso, Inches(8.5) if arquitectura is not None else Inches(10.7), Inches(6.6), Inches(2.0),
+for vista, con_agente, caso, arquitectura, secuencias in diapositivas:
+    boton(caso, Inches(6.3) if arquitectura is not None else Inches(8.5), Inches(6.6), Inches(2.0),
           Inches(0.5), "← Índice de vistas", indice, OSCURO,
           CLARO, 13)
+    boton(caso, Inches(8.4) if arquitectura is not None else Inches(10.6), Inches(6.6), Inches(2.1),
+          Inches(0.5), "Ver secuencia →", secuencias[0], MARCA, CLARO, 13, f"Botón: Ver secuencia de {vista}")
+    siguiente_final = arquitectura if arquitectura is not None else caso
+    for k, slide in enumerate(secuencias):
+        if len(secuencias) == 1:
+            boton(slide, Inches(8.4), Inches(6.65), Inches(2.25), Inches(0.5), "← Caso de uso", caso,
+                  CLARO, OSCURO, 13)
+            boton(slide, Inches(10.8), Inches(6.65), Inches(1.9), Inches(0.5),
+                  "Arquitectura →" if arquitectura is not None else "Índice", siguiente_final
+                  if arquitectura is not None else indice, AGENTE if arquitectura is not None else OSCURO,
+                  CLARO, 13)
+            continue
+        if k == 0:
+            # Diagrama completo de una vista con agente: entrada al paso a paso
+            boton(slide, Inches(0.6), Inches(6.65), Inches(2.1), Inches(0.5), "← Caso de uso", caso,
+                  CLARO, OSCURO, 12)
+            boton(slide, Inches(8.2), Inches(6.65), Inches(2.2), Inches(0.5), "Paso a paso →", secuencias[1],
+                  MARCA, CLARO, 13)
+            boton(slide, Inches(10.55), Inches(6.65), Inches(2.15), Inches(0.5), "Arquitectura →",
+                  siguiente_final, AGENTE, CLARO, 13)
+            continue
+        anterior = secuencias[k - 1]
+        siguiente = secuencias[k + 1] if k + 1 < len(secuencias) else siguiente_final
+        boton(slide, Inches(0.6), Inches(6.65), Inches(2.1), Inches(0.5), "← Caso de uso", caso,
+              CLARO, OSCURO, 12)
+        boton(slide, Inches(8.4), Inches(6.65), Inches(2.0), Inches(0.5), "← Anterior", anterior,
+              CLARO, OSCURO, 13)
+        boton(slide, Inches(10.55), Inches(6.65), Inches(2.15), Inches(0.5),
+              "Siguiente →" if k + 1 < len(secuencias) else "Arquitectura →", siguiente, AGENTE, CLARO, 13)
+    for slide in secuencias:
+        for forma in slide.shapes:
+            if forma.name.startswith("Botón") and forma.fill.fore_color.rgb == CLARO:
+                forma.line.color.rgb = BORDE
+                forma.line.width = Pt(1)
     if arquitectura is not None:
         boton(caso, Inches(10.65), Inches(6.6), Inches(2.05), Inches(0.5), "Ver arquitectura →",
               arquitectura, AGENTE, CLARO, 13)
