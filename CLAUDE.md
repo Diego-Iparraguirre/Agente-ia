@@ -129,3 +129,6 @@ Before relying on a package's API, confirm its installed version:
 - Run `vendor/bin/phpunit` to call the test runner directly. It accepts the same file path and `--filter=testName` arguments.
 
 </laravel-boost-guidelines>
+
+# Reglas generales del flujo (intent/spec/plan, pendientes.md)
+@~/.claude/plantillas/flujo-intent/CLAUDE.md

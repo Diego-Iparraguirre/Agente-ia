@@ -1,0 +1,199 @@
+{
+  "id": "demoLecturaCv001",
+  "name": "agente_cv",
+  "nodes": [
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Analiza el siguiente texto de currículum y extrae los datos requeridos:\n\n{{ $json.cv_text }}",
+        "options": {
+          "systemMessage": "Eres un analizador técnico y extractor de currículums para un sistema de contratación corporativo.\n\nTu labor es procesar el texto de un CV y devolver obligatoriamente un único objeto JSON estructurado según los datos del candidato.\n\nReglas estrictas:\n1. Nombres y Apellidos: Extrae el nombre completo. Si alguno no figura explícitamente, complétalo con la mejor deducción del encabezado.\n2. Celular y Correo: Extrae el número de teléfono/WhatsApp (solo dígitos si es posible) y el correo electrónico principal. Si no existen, define null.\n3. Habilidades Técnicas: Identifica y lista únicamente tecnologías concretas, sistemas, lenguajes, frameworks, bases de datos o protocolos (ej. Docker, Laravel, PostgreSQL, Linux, Git). Prohibido conceptos abstractos o genéricos como \"Programación\" o \"Desarrollo web\".\n4. Habilidades Blandas: Extrae o deduce entre 3 y 5 competencias interpersonales basadas en la experiencia descrita (ej. Liderazgo técnico, Trabajo bajo presión, Resolución de problemas).\n\nSalida obligatoria (únicamente el JSON sin formato Markdown ni bloques ```json):\n{\n  \"nombres\": \"string\",\n  \"apellidos\": \"string\",\n  \"celular\": \"string | null\",\n  \"correo\": \"string | null\",\n  \"habilidades_tecnicas\": [\"string\"],\n  \"habilidades_blandas\": [\"string\"]\n}"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        432,
+        0
+      ],
+      "id": "7622418f-68a5-4fd9-b336-ce3d269b4734",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "extraer-cv",
+        "responseMode": "responseNode",
+        "options": {
+          "binaryPropertyName": "data"
+        }
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -176,
+        0
+      ],
+      "id": "023faf3f-aacc-4bb6-90e6-40959c2f97bb",
+      "name": "Webhook",
+      "webhookId": "f87ac893-47f8-4b18-8bee-71e17961a87f"
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "data0",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        32,
+        0
+      ],
+      "id": "b4bf4d04-9ffd-4e52-80dd-64d0d806b3ac",
+      "name": "Extract from File"
+    },
+    {
+      "parameters": {
+        "jsCode": "const rawText = $input.first().json.text || '';\n\n// Eliminar saltos de línea repetidos y caracteres invisibles\nconst cleanText = rawText\n  .replace(/\\r\\n/g, '\\n')\n  .replace(/\\n{3,}/g, '\\n\\n')\n  .trim();\n\n// Opcional: Limitar caracteres de seguridad si el CV es excesivamente largo\nconst maxChars = 12000;\nconst truncatedText = cleanText.length > maxChars ? cleanText.substring(0, maxChars) : cleanText;\n\nreturn [\n  {\n    json: {\n      cv_text: truncatedText\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "e417c083-94ea-4df2-b4e0-0785ca431092",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "jsCode": "let responseText = $input.first().json.output || $input.first().json.text || '';\n\n// Limpiar posibles bloques markdown si el modelo los incluyó\nresponseText = responseText.replace(/```json/g, '').replace(/```/g, '').trim();\n\nlet parsedData = {};\ntry {\n  parsedData = JSON.parse(responseText);\n} catch (e) {\n  // Manejo de fallback si el JSON falló\n  parsedData = {\n    nombres: \"desconocido\",\n    apellidos: \"desconocido\",\n    celular: null,\n    correo: null,\n    habilidades_tecnicas: [],\n    habilidades_blandas: [],\n    error_parseo: true\n  };\n}\n\nreturn [\n  {\n    json: parsedData\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        768,
+        0
+      ],
+      "id": "3663b248-e27b-4bff-9c4b-a148e8f06597",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 200,
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          }
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        992,
+        0
+      ],
+      "id": "88a60286-cc61-4757-a3ec-eda2563ec964",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatCohere",
+      "typeVersion": 1,
+      "position": [
+        320,
+        176
+      ],
+      "id": "12ded614-4b47-4956-9740-90c2cdfa8b7e",
+      "name": "Cohere Chat Model",
+      "credentials": {
+        "cohereApi": {
+          "id": "demoCohere000001",
+          "name": "Cohere"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Extract from File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract from File": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cohere Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

@@ -2,6 +2,34 @@
 
 ## Abiertos
 
+- [ ] (2026-12-21) [DECISIÓN] Líneas de las personas en el D.C.U. con los óvalos de primer nivel.
+      Contexto: se agregaron 14 óvalos de primer nivel (p. ej. "Gestionar requerimientos", "Aprobar requerimiento"). Reclutador y Administrador ahora se conectan solo a ellos, y de ellos salen los de segundo nivel con «include»; se quitaron sus líneas directas a los óvalos de segundo nivel. Las líneas de los agentes no cambiaron. Copia previa del diagrama: git (docs/D.C.U.drawio en HEAD).
+      Opciones: A) dejarlo así (UML más limpio) / B) mantener también las líneas directas a los de segundo nivel. Recomiendo A. También revisar los nombres de los 14 óvalos nuevos.
+
+- [ ] (2026-12-21) [DECISIÓN] Dónde commitear las matrices D.C.U. vs. Agente por vista.
+      Contexto: se hicieron con la rama feat/despliegue-demo activa, que tiene cambios sin relación. Archivos: docs/presentacion/generar_matrices.py, docs/presentacion/matrices/, docs/presentacion/generar_presentacion.py, docs/presentacion/Presentacion_Dinamite_Team.pptx (131 diapositivas), docs/D.C.U.drawio y docs/D.C.U.png (óvalos de primer nivel), docs/presentacion/generar_casos_de_uso.py y docs/presentacion/casos_de_uso/.
+      Opciones: A) rama nueva docs/matrices-por-vista desde main solo con esos archivos / B) dentro de feat/despliegue-demo. Recomiendo A.
+
+- [ ] (2026-12-21) [DECISIÓN] Columna "En la demo" en las matrices por vista.
+      Contexto: la matriz única (Diagramas/Matriz/matriz-dcu-vs-agente.png) la tenía solo para los casos de personas; las nuevas tienen los 74 óvalos y no la llevan. En su lugar muestran el tipo (Persona/Agente) y la relación «include»/«extend».
+      Opciones: A) dejarlas así / B) agregar "En la demo" óvalo por óvalo (hay que definir el estado de cada óvalo del agente). Recomiendo A.
+
+- [ ] (2026-12-21) [TRABAJO] docs/presentacion/Presentacion_Dinamite_Team_1.pptx es la copia anterior (sin matrices); la vigente es Presentacion_Dinamite_Team.pptx. Borrar la copia o renombrar, según prefieras.
+
+- [ ] (2026-12-20) [TRABAJO] Vigilar las cuotas de IA durante la demo.
+      Contexto: si la clave de Cohere es de prueba, permite 20 llamadas por minuto y 1000 al mes; n8n Cloud, 1000 ejecuciones. No subir versiones a Railway durante la revisión: los CV subidos se pierden en cada despliegue.
+
+- [ ] (2026-12-20) [TRABAJO] Cubrir los últimos días: la prueba de n8n Cloud (14 días, 1000 ejecuciones) empezó el 2026-12-20 y vence cerca del 2027-01-03. Confirmar la fecha en el panel.
+
+- [ ] (2026-12-20) [DECISIÓN] ¿Qué hacer con `docker/n8n/` y `DespertarN8n`, que n8n Cloud deja sin uso?
+      Opciones: A) quitarlos al confirmar que n8n Cloud funciona (recomendada) / B) conservarlos como respaldo.
+
+- [ ] (2026-12-20) [TRABAJO] Revisar en Railway el consumo del crédito y la memoria a las 24 horas (2026-12-21).
+      Contexto: la app marcó 391 MB de 524 MB tras cargar los datos; el crédito es de 5 USD hasta el 2027-01-20.
+
+- [ ] (2026-12-20) [TRABAJO] Anular la clave de Tavily expuesta y crear otra.
+      Contexto: estaba en `respaldos-n8n/flujos.json` (flujo "Main", 2 nodos). El respaldo se movió fuera del repositorio, a `/home/diego/Documentos/Agente/respaldos-n8n/` (2026-12-20), pero la clave sigue en el historial de git desde 2aa4dfe. Lo hace el usuario en el panel de Tavily. No subir el repositorio antes de anularla.
+
 - [ ] (2026-12-16) [DECISIÓN] ¿La vista Integraciones de IA vuelve a mostrar la nota "Eventos de la aplicación"?
       Contexto: `arquitectura/Eventos de la aplicación.png` se borró y no se reemplazó; la anterior mostraba el nombre viejo "Evento desde Laravel". La presentación quedó solo con `Integraciones de IA.png` (cambio en `CAPTURAS` de `generar_presentacion.py`).
       Opciones: A) dejarla así, porque "Recibir evento de la aplicación" ya figura en la nota de Integraciones / B) capturar de nuevo la nota "Vista: Eventos de la aplicación" y volver a ponerla al lado. Recomendación: B, porque esa nota muestra los 4 disparadores del flujo (Laravel, chat, revisión diaria y prueba manual).
@@ -20,6 +48,37 @@
       Contexto: Requerimientos (6 participantes) y LinkedIn (7) se ven densos en la diapositiva. En pantalla completa se leen, pero el texto queda chico. Si no alcanza, se pueden dividir en dos diagramas. Archivo: `docs/secuencias/secuencias.drawio`.
 
 ## Resueltos
+
+- [x] (2026-12-20) [DECISIÓN] ¿Borrar los candidatos de prueba de la demo?
+      Decisión del usuario: sí. Se borraron con un comando único de despliegue, sin registrar ninguna clave SSH en Railway.
+
+- [x] (2026-12-20) [TRABAJO] Conectar la app con n8n Cloud y probar la IA.
+      Los 3 flujos se crearon y publicaron por MCP. En la demo publicada: asistente 2 a 3 s, CV ficticio 5 s con datos correctos, LinkedIn 8 s con 5 candidatos.
+
+- [x] (2026-12-20) [DECISIÓN] Cambio: n8n pasa de Railway a n8n Cloud.
+      Decisión del usuario, con una cuenta nueva de Dinamite. n8n 2.48.4 agotaba los 512 MB en la primera consulta; su servicio en Railway se eliminó.
+
+- [x] (2026-12-20) [DECISIÓN] ¿Dónde corre n8n?
+      Decisión del usuario: en Railway, como tercer servicio de `thorough-bravery`. Cambia la decisión anterior de usar n8n Cloud, cuya prueba ya estaba usada; tampoco vence el 2027-01-03.
+
+- [x] (2026-12-20) [DECISIÓN] ¿Cuándo empieza la revisión y cuándo activar n8n Cloud?
+      Decisión del usuario: la revisión empieza el 2026-12-21 y la IA debe funcionar desde hoy, así que n8n Cloud se activa el 2026-12-20.
+
+- [x] (2026-12-20) [DECISIÓN] Aprobar `intent/despliegue-demo/plan.md`.
+      Decisión del usuario: aprobado; construir y publicar en `thorough-bravery`.
+
+- [x] (2026-12-20) [TRABAJO] Cambiar las contraseñas por defecto y comprobar Railway Free.
+      Hecho: `password` y `1234` no entran en la demo publicada; la clave está en `/home/diego/Documentos/Agente/acceso-demo.txt`, fuera del repositorio. El ciclo va del 20 de diciembre al 20 de enero y la app llega a n8n Cloud.
+
+- [x] (2026-12-20) [DECISIÓN] Aprobar `intent/despliegue-demo/spec.md`.
+      Decisión del usuario: aprobado, con el código subido a Railway desde la laptop. Cambia lo aprobado en el intent: ya no se crea un repositorio en GitHub.
+
+- [x] (2026-12-20) [DECISIÓN] Aprobar `intent/despliegue-demo/intent.md`.
+      Decisión del usuario: aprobado, y se reutiliza el proyecto `thorough-bravery` de Railway.
+
+- [x] (2026-12-20) [DECISIÓN] ¿Dónde desplegar el proyecto?
+      Decisión del usuario: basta una demo de 2 semanas y no importa perder los PDF, así que se usa la opción gratuita: Render (app y colas) + 1Free.eu (n8n y MySQL). Descartados: Azure (cuenta bloqueada por MFA), Google Cloud (prepago de 100 soles), Vercel (sin procesos permanentes) y túnel de Cloudflare (laptop encendida).
+      Cambio (2026-12-20): 1Free no tiene cupo en ninguna ubicación. Propuesta nueva, por aprobar en el intent: Railway (app, colas y MySQL) + n8n Cloud.
 
 - [x] (2026-12-16) [DECISIÓN] Commit de los diagramas de secuencia.
       Decisión del usuario: commit en `docs/diagramas-secuencia` con las imágenes incluidas (opción A). Sin push.
