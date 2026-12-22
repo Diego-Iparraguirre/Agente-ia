@@ -25,3 +25,12 @@ _ide_helper.php
 Homestead.json
 Homestead.yaml
 Thumbs.db
+
+# Archivos internos del equipo: se mantienen en local, fuera del repositorio
+/AGENTS.md
+/CLAUDE.md
+/boost.json
+/.claude/
+/intent/
+/pendientes.md
+/docs/
