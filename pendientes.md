@@ -2,13 +2,13 @@
 
 ## Abiertos
 
+- [ ] (2026-12-22) [DECISIÓN] Integrar las ramas subidas a GitHub con main.
+      Contexto: el proyecto se subió a github.com/Diego-Iparraguirre/Agente-ia (repo público). main se fusionó con el historial previo del remoto (README + Agente.json). Las ramas feat/despliegue-demo, docs/diagramas-secuencia y docs/dcu-n8n-sincronizar están en GitHub sin PR.
+      Opciones: A) abrir un PR por rama hacia main / B) dejarlas como ramas de consulta. Recomiendo A, empezando por docs/dcu-n8n-sincronizar y docs/diagramas-secuencia, luego feat/despliegue-demo.
+
 - [ ] (2026-12-21) [DECISIÓN] Líneas de las personas en el D.C.U. con los óvalos de primer nivel.
       Contexto: se agregaron 14 óvalos de primer nivel (p. ej. "Gestionar requerimientos", "Aprobar requerimiento"). Reclutador y Administrador ahora se conectan solo a ellos, y de ellos salen los de segundo nivel con «include»; se quitaron sus líneas directas a los óvalos de segundo nivel. Las líneas de los agentes no cambiaron. Copia previa del diagrama: git (docs/D.C.U.drawio en HEAD).
       Opciones: A) dejarlo así (UML más limpio) / B) mantener también las líneas directas a los de segundo nivel. Recomiendo A. También revisar los nombres de los 14 óvalos nuevos.
-
-- [ ] (2026-12-21) [DECISIÓN] Dónde commitear las matrices D.C.U. vs. Agente por vista.
-      Contexto: se hicieron con la rama feat/despliegue-demo activa, que tiene cambios sin relación. Archivos: docs/presentacion/generar_matrices.py, docs/presentacion/matrices/, docs/presentacion/generar_presentacion.py, docs/presentacion/Presentacion_Dinamite_Team.pptx (131 diapositivas), docs/D.C.U.drawio y docs/D.C.U.png (óvalos de primer nivel), docs/presentacion/generar_casos_de_uso.py y docs/presentacion/casos_de_uso/.
-      Opciones: A) rama nueva docs/matrices-por-vista desde main solo con esos archivos / B) dentro de feat/despliegue-demo. Recomiendo A.
 
 - [ ] (2026-12-21) [DECISIÓN] Columna "En la demo" en las matrices por vista.
       Contexto: la matriz única (Diagramas/Matriz/matriz-dcu-vs-agente.png) la tenía solo para los casos de personas; las nuevas tienen los 74 óvalos y no la llevan. En su lugar muestran el tipo (Persona/Agente) y la relación «include»/«extend».
@@ -48,6 +48,9 @@
       Contexto: Requerimientos (6 participantes) y LinkedIn (7) se ven densos en la diapositiva. En pantalla completa se leen, pero el texto queda chico. Si no alcanza, se pueden dividir en dos diagramas. Archivo: `docs/secuencias/secuencias.drawio`.
 
 ## Resueltos
+
+- [x] (2026-12-21 → resuelto 2026-12-22) [DECISIÓN] Dónde commitear las matrices D.C.U. vs. Agente por vista.
+      Decisión: opción B; se commitearon dentro de feat/despliegue-demo (commit 4d314fc) junto con el resto del trabajo sin commit, y la rama se subió a GitHub.
 
 - [x] (2026-12-20) [DECISIÓN] ¿Borrar los candidatos de prueba de la demo?
       Decisión del usuario: sí. Se borraron con un comando único de despliegue, sin registrar ninguna clave SSH en Railway.
