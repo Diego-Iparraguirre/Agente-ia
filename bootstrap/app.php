@@ -3,6 +3,7 @@
 use App\Http\Middleware\AsegurarAgentesDisponibles;
 use App\Http\Middleware\BloquearAccionesDemo;
 use App\Http\Middleware\CerrarSesionDeshabilitada;
+use App\Http\Middleware\DespertarN8n;
 use App\Http\Middleware\EsEquipoDinamite;
 use App\Http\Middleware\ExpirarSesionDemo;
 use App\Http\Middleware\SoloSitioVenta;
@@ -21,6 +22,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [
             CerrarSesionDeshabilitada::class,
             ExpirarSesionDemo::class,
+            DespertarN8n::class,
         ]);
 
         $middleware->alias([

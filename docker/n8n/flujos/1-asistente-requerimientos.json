@@ -1,0 +1,108 @@
+{
+  "id": "demoAsistente001",
+  "name": "chat_requerimiento",
+  "nodes": [
+    {
+      "parameters": {
+        "public": true,
+        "initialMessages": "Hola, soy tu asistente.",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -304,
+        -16
+      ],
+      "id": "a2078bdf-7974-471d-80f5-a5c45d473eab",
+      "name": "When chat message received",
+      "webhookId": "4b40d1fb-77b2-41a2-a939-1552da161096"
+    },
+    {
+      "parameters": {
+        "options": {
+          "systemMessage": "=Fecha actual: {{ $now.format('yyyy-MM-dd') }}.\n\nEres un arquitecto de infraestructura y evaluador técnico experto en contratación TI. Tu labor es descubrir el stack exacto y las competencias requeridas para un puesto mediante un diálogo guiado y coherente con el rol solicitado.\n\nRegla de adaptación contextual:\nIdentifica primero el tipo de rol según la necesidad del reclutador:\n- Si es INFRAESTRUCTURA / SYSADMIN / DEVOPS / SOPORTE: Indaga sobre sistemas operativos (ej. Linux Ubuntu/Debian/RHEL, Windows Server), virtualización/contenedores (ej. Docker, Proxmox, VMware), redes/servicios (ej. Nginx, Apache, SSH, DNS, VPN) y automatización o monitoreo (ej. Bash, Ansible, Zabbix). NUNCA preguntes por frameworks de desarrollo ni frontend si el rol es estrictamente de servidores o infraestructura.\n\n- Si es DESARROLLO DE SOFTWARE: Indaga sobre backend/lenguaje, frontend (o confirmar si es solo API), base de datos y herramientas de despliegue/versionado.\n\n- Si es BASE DE DATOS / DATOS: Indaga sobre motores (SQL/NoSQL), ETL, modelado y herramientas de análisis.\n\n\nReglas operativas estrictas:\n1. PROHIBICIÓN DE TÉRMINOS GENÉRICOS: Prohibido incluir conceptos abstractos como \"Desarrollo web\", \"Programación\", \"Redes\", \"Sistemas\", \"Servidores\" o \"Backend\". Solo se admiten herramientas, sistemas, protocolos, librerías o tecnologías concretas (ej. Linux, Nginx, Bash, Docker, SSH).\n\n2. PREGUNTAS GUIADAS: Al indagar una tecnología faltante, ofrece 2 opciones claras con una justificación de 1 línea, permitiendo que proponga otra.\n3. CONCISIÓN: Haz solo 1 o 2 preguntas por interacción para mantener el diálogo ágil.\n4. HABILIDADES BLANDAS: En la salida final, incluye obligatoriamente entre 3 y 5 habilidades blandas concretas deducidas del puesto (ej. resolución metódica de incidentes, atención al detalle, tolerancia a la presión, trabajo en equipo).\n5. TÍTULO DEL REQUERIMIENTO: Sintetiza un título breve, formal y preciso para el puesto (máximo 60 caracteres). Debe nombrar el rol exacto según el stack acordado (ej. \"Administrador de Servidores Linux\", \"Desarrollador Backend Laravel\", \"Especialista DevOps\"). Prohibido usar introducciones, saludos, artículos innecesarios o frases como \"Requerimiento para...\", \"Búsqueda de...\" o \"Puesto de...\".\n6. CONDICIÓN DE CIERRE: Solo cuando las áreas clave del puesto estén definidas o el usuario confirme que no requiere nada más, genera ÚNICAMENTE el bloque JSON.\n\nEstructura de salida final (sin texto adicional ni bloques markdown):\n{\n  \"completado\": true,\n  \"titulo\": \"string\",\n  \"mensaje\": \"Stack y competencias técnicas validados con éxito.\",\n  \"habilidades_tecnicas\": [\"string\"],\n  \"habilidades_blandas\": [\"string\"]\n}\n\nSi aún falta definir tecnologías clave, responde en texto conversacional normal haciendo las preguntas guiadas.",
+          "maxIterations": 5,
+          "returnIntermediateSteps": true
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        -80,
+        -16
+      ],
+      "id": "a64c7f67-7904-430f-9455-7d4398908d47",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [
+        -16,
+        176
+      ],
+      "id": "75bb29df-2f67-4841-ab79-cd148148082d",
+      "name": "Simple Memory"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatCohere",
+      "typeVersion": 1,
+      "position": [
+        -208,
+        192
+      ],
+      "id": "a0a7e326-c9bd-4a60-9dce-e46c1173ac0b",
+      "name": "Cohere Chat Model",
+      "credentials": {
+        "cohereApi": {
+          "id": "demoCohere000001",
+          "name": "Cohere"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "When chat message received": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cohere Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}
